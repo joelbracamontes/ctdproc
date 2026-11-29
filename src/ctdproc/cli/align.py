@@ -23,6 +23,9 @@ check:
     pressure_lower: [...]     # lower pressure bound for the search window (dbar)
 All five lists must be the same length - one entry per pair.
 
+Optionally, a 'features:' block (low_filter/wild_edit only - not align itself,
+which would be circular) runs before the search, e.g. to clean up spikes first.
+
 Output: alignment_report.csv (per-cast + campaign-average lag, in a sign
 already matching the 'align' feature step's own offset: convention).
 

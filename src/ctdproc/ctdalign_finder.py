@@ -37,8 +37,13 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
         filt_interp,
         crosshigh,
         check_step_lists,
+        validate_features,
     )
     from .utilities import extract_head_hex, add_timestamp
+    from .pipeline import (
+        apply_low_filter,
+        apply_wild_edit,
+    )
     from pathlib import Path
 
     with open(yaml_file, "r") as file:
@@ -46,6 +51,7 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
     if type(config['constants']['sample_interval'])==str:
         numi,denomi=config['constants']['sample_interval'].split('/')
         sample_interval=float(numi)/float(denomi)
+    BAD_FLAG_VALUE = np.float64(-9.99e-29)
 
     data_dir = Path(data_dir if data_dir is not None else config['constants'].get('data_dir', '../data'))
     output_dir = Path(output_dir if output_dir is not None else config['constants'].get('output_dir', '.'))
@@ -61,11 +67,23 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
         pressure_upper=step.get("pressure_upper", []),
         pressure_lower=step.get("pressure_lower", []),
     )
+    # 'align'/'celltm'/'slope_corr' are deliberately not valid here - this finder's
+    # whole job is to determine the align offset, so pre-applying it would be
+    # circular, and celltm/slope_corr normally come after alignment in the usual
+    # fitting order (align -> celltm -> slope, see README).
+    validate_features(config.get('features'), ['low_filter', 'wild_edit'])
     for j in list(range(config['constants']['ind'][0],config['constants']['ind'][1]+1)):
 
         base = config['constants']['name']+'_'+str(j).zfill(3)
         raw_data = load_raw_data(data_dir / (base+'.hex'))
         data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=False)
+
+        for feat in config.get('features') or []:
+            func_name = feat.get('name')
+            if func_name == 'low_filter':
+                data, log = apply_low_filter(data,feat,sample_interval,)
+            elif func_name == 'wild_edit':
+                data, log = apply_wild_edit(data,feat,BAD_FLAG_VALUE,)
 
         for var_lead, var_lag, max_lag, pre_up,pre_lo in zip(
 
