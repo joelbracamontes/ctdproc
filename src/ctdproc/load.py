@@ -107,8 +107,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
       raw_data          =  raw channel counts from load_raw_data      [ DataFrame ]
       xmlconfile        =  path to the matching .XMLCON               [ str or Path ]
       sample_interval   =  time between scans                        [ s ]
-      convert_optional  =  also convert chlorophyll/turbidity/oxygen
-                           (skipped, filled with NaN, if False)       [ bool ]
+      convert_optional  =  also convert chlorophyll/turbidity/oxygen/ph/
+                           transmittance (skipped, filled with NaN,
+                           if False)                                  [ bool ]
 
     OUTPUT:
       pressure, temperature, conductivity, salinity, and optional
@@ -182,6 +183,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
         chlorophyll = np.full(len(temperature), np.nan)
         turbidity = np.full(len(temperature), np.nan)
         oxygen = np.full(len(temperature), np.nan)
+        ph = np.full(len(temperature), np.nan)
+        transmittance = np.full(len(temperature), np.nan)
+        fluorescence = np.full(len(temperature), np.nan)
     else:
         if coeffs.chlorophyll is not None and "chlorophyll" in channels:
             chlorophyll = conv.convert_eco(raw=raw_data[channels["chlorophyll"]], coefs=coeffs.chlorophyll)
@@ -192,6 +196,25 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
             turbidity = conv.convert_eco(raw=raw_data[channels["turbidity"]], coefs=coeffs.turbidity)
         else:
             turbidity = np.full(len(temperature), np.nan)
+
+        if coeffs.ph is not None and "ph" in channels:
+            ph = conv.convert_sbe18_ph(
+                raw_ph=raw_data[channels["ph"]], temperature=temperature, coefs=coeffs.ph
+            )
+        else:
+            ph = np.full(len(temperature), np.nan)
+
+        if coeffs.transmissometer is not None and "transmissometer" in channels:
+            transmittance = conv.convert_cstar_transmittance(
+                raw=raw_data[channels["transmissometer"]], coefs=coeffs.transmissometer
+            )
+        else:
+            transmittance = np.full(len(temperature), np.nan)
+
+        if coeffs.fluorescence is not None and "fluorescence" in channels:
+            fluorescence = conv.convert_eco(raw=raw_data[channels["fluorescence"]], coefs=coeffs.fluorescence)
+        else:
+            fluorescence = np.full(len(temperature), np.nan)
 
         if coeffs.oxygen_primary is not None and "oxygen_primary" in channels:
             oxygen = conv.convert_sbe43_oxygen(
@@ -223,6 +246,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
              "oxygen": oxygen,
              "chlorophyll": chlorophyll,
              "turbidity": turbidity,
+             "ph": ph,
+             "transmittance": transmittance,
+             "fluorescence": fluorescence,
              "flag": flag,
                }
      )
