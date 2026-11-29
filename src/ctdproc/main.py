@@ -100,6 +100,17 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
             f"  - no: skip writing .cnv files (e.g. for a finder-only run)"
         )
 
+    convert_optional_cfg = config['constants'].get('convert_optional', 'no')
+    if convert_optional_cfg not in ('yes', 'no'):
+        raise ValueError(
+            f"config error: constants.convert_optional = {convert_optional_cfg!r} "
+            f"is not a recognized value. Valid options are:\n"
+            f"  - yes: also compute and write oxygen/chlorophyll/turbidity/ph/"
+            f"transmittance/fluorescence\n"
+            f"  - no: write only pressure/temperature/conductivity/salinity (default)"
+        )
+    convert_optional = convert_optional_cfg == 'yes'
+
     validate_features(
         config.get('features'),
         ['align', 'low_filter', 'wild_edit', 'celltm', 'slope_corr', 'loop_edit', 'bin'],
@@ -117,7 +128,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         
         base = config['constants']['name'] + '_' + str(j).zfill(3)
         raw_data = load_raw_data(data_dir / (base + '.hex'))
-        data = convert_data(raw_data, data_dir / (base + '.xmlcon'), sample_interval, convert_optional=False)
+        data = convert_data(raw_data, data_dir / (base + '.xmlcon'), sample_interval, convert_optional=convert_optional)
         head=[]
         head_coeff=[]
         head=extract_head_hex(data_dir / (base + '.hex'))
@@ -218,6 +229,9 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 ('salinity2', 'sal11', 'Salinity, Practical, 2', 'PSU'),
             ]
             sbe_cols = [c for c in sbe_names if c[0] in data.columns]
+            if convert_optional:
+                named = {c[0] for c in sbe_cols}
+                sbe_cols = sbe_cols + [(col, col, col, "") for col in data.columns if col not in named]
 
             start_time = None
             if ref_time is not None:
