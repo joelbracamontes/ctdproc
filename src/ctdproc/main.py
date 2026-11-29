@@ -92,6 +92,13 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
             "config is missing 'constants.convert' (e.g. convert: 'yes') - "
             "controls whether a .cnv file is written for each cast"
         )
+    if config['constants']['convert'] not in ('yes', 'no'):
+        raise ValueError(
+            f"config error: constants.convert = {config['constants']['convert']!r} "
+            f"is not a recognized value. Valid options are:\n"
+            f"  - yes: write a .cnv file for each cast\n"
+            f"  - no: skip writing .cnv files (e.g. for a finder-only run)"
+        )
 
     validate_features(
         config.get('features'),
