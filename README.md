@@ -110,7 +110,7 @@ Each one fits the coefficients for one `features:` step above. Run from
 
 | Finder | Fits | Config key | Run | Output |
 |---|---|---|---|---|
-| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:` |
+| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first |
 | `cellTM_finder` | thermal-mass α/τ | `celltm_settings` | `ctdproc celltm config_celltm.yaml` | `alpha_tau_report.csv` + contour plots. Check `edge_pinned` first - if a fit landed right on the search grid's edge (α 0.01–0.09, τ 1–16), the real optimum is outside it |
 | `slopecorrection_finder` | conductivity slope | `slope_settings` | `ctdproc slope config_slopecorr.yaml` | `slope_report.csv` + ratio plots. Iterative 3σ outlier rejection |
 

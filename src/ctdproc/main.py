@@ -203,7 +203,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
 
                 scans = np.arange(data.shape[0])
 
-                data['timeJ'] = add_timestamp(ref_time,head,scans)
+                data['timeJ'] = add_timestamp(ref_time,head,scans,sample_interval)
 
 
             data['elapsed_time'] = (data['elapsed_time'] - data['elapsed_time'].iloc[0])
@@ -229,6 +229,11 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 ('salinity2', 'sal11', 'Salinity, Practical, 2', 'PSU'),
             ]
             sbe_cols = [c for c in sbe_names if c[0] in data.columns]
+            # timeJ is core timing info (needed downstream e.g. for LADCP time merging),
+            # not an optional sensor - always written when ref_time gave us one, regardless
+            # of convert_optional.
+            if 'timeJ' in data.columns:
+                sbe_cols = sbe_cols + [('timeJ', 'timeJ', 'Julian Days', '')]
             if convert_optional:
                 named = {c[0] for c in sbe_cols}
                 sbe_cols = sbe_cols + [(col, col, col, "") for col in data.columns if col not in named]
