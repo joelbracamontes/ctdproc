@@ -66,8 +66,8 @@ ctdproc process config.yaml
 ```
 
 4. Check `proc/MIXSED2_001_24hz.cnv`: Sea-Bird-style header, then P/T/T2/C/C2
-   at 24 Hz. No `sal00`/`sal11` yet - salinity needs `celltm` or
-   `slope_corr` to have run first.
+   (+ `timeJ`, since `time_ref` is set above) at 24 Hz. No `sal00`/`sal11`
+   yet - salinity needs `celltm` or `slope_corr` to have run first.
 
 From here, add one correction step at a time. Each one needs real fitted
 coefficients from one of the three finders below, not a guessed number.
@@ -99,7 +99,15 @@ features:                 # only the uncommented steps run, in this order
 ```
 
 - `slope_corr` has to come after `celltm`.
-- `.cnv` output only carries P/T/C/salinity right now.
+- `.cnv` output carries P/T/C/salinity by default, plus `timeJ` whenever
+  `time_ref` is set (always - not gated by `convert_optional` below, since
+  it's core timing info, not an optional sensor).
+- `constants.convert_optional: 'yes'` (default `'no'`) also computes and
+  writes oxygen/chlorophyll/turbidity/ph/transmittance/fluorescence/par/spar/
+  uvp6, each under its real Sea-Bird channel name/units where one exists
+  (`fluorescence`/`uvp6` fall back to their raw column name - see Known
+  gaps). Leave it `'no'` if you don't need them: it's extra computation per
+  cast.
 
 ---
 
@@ -136,10 +144,12 @@ MIXSED2_045,9.0,34.7166
 
 ## Known gaps
 
-- `.cnv` output skips oxygen/chlorophyll/turbidity/PAR. These are already
-  parsed and can be converted from the XMLCON, just not written into the
-  `.cnv` yet.
-- Missing conversion for: `UVP6`.
+- `fluorescence` and `uvp6` (the two `convert_optional: 'yes'` columns with no
+  fixed real Sea-Bird channel name) write under their own raw column name
+  instead.
+- Underwater PAR and UVP6 use ctdproc's own equations (Sea-Bird Application
+  Note 11LICOR, and Sea-Bird's "User Polynomial" convention, respectively) -
+  not seabirdscientific, which has no match for either.
 - `ctdalign_finder` only resolves lag in whole multiples of the sample interval
   (e.g. ~0.042 s at 24 Hz) - nothing in between.
 - `cellTM_finder`'s search grid (α 0.01–0.09, τ 1–16) is fixed, same for

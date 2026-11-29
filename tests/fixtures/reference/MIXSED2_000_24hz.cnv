@@ -237,7 +237,7 @@
 #         </FluoroWetlabECO_AFL_FL_Sensor>
 #       </Sensor>
 #     </SensorArray>
-# ctdproc_date = Nov 29 2026 15:34:11, ctdproc 0.1.0
+# ctdproc_date = Nov 29 2026 17:14:47, ctdproc 0.1.0
 # ctdproc_in = C:\Users\u241353\Desktop\ctdproc\tests\fixtures\raw\MIXSED2_000.hex C:\Users\u241353\Desktop\ctdproc\tests\fixtures\raw\MIXSED2_000.xmlcon
 # file_type = ascii
 *END*
