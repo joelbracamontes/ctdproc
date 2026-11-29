@@ -1,3 +1,58 @@
+def _convert_par_logarithmic(raw, coefs):
+    """Underwater PAR, log-amp sensor (PAR_BiosphericalLicorChelseaSensor).
+
+    Not from seabirdscientific - its own PARCoefficients/convert_par_logarithmic
+    implement a different equation. This is Sea-Bird Application Note 11LICOR's
+    actual formula, cross-verified against the SBE Data Processing manual's own
+    .xmlcon field reference (Appendix II).
+
+    INPUT:
+      raw    =  raw voltage                                  [ array-like ]
+      coefs  =  ParLogCoefficients (m, b, calibration_constant,
+                multiplier, offset)
+
+    OUTPUT:
+      PAR                                                     [ umol photons/m2/s ]
+    """
+    return coefs.multiplier * (
+        (1e9 * 10 ** ((raw - coefs.b) / coefs.m)) / coefs.calibration_constant
+        + coefs.offset
+    )
+
+
+def _convert_flf_fluorometer(raw, coefs):
+    """Sea Tech/WET Labs Flash Lamp Fluorometer (FluoroSeatechWetlabsFLF_Sensor).
+
+    Not ECOCoefficients/convert_eco - the real equation (SBE Data Processing
+    manual, "Configuring Instrument" section) is concentration = (raw *
+    scale_factor / 5) + offset, a different form than ECO's slope * (raw - offset).
+
+    INPUT:
+      raw    =  raw voltage                                  [ array-like ]
+      coefs  =  FLFCoefficients (scale_factor, offset)
+
+    OUTPUT:
+      concentration                                           [ mg/m3 or ug/l ]
+    """
+    return (raw * coefs.scale_factor / 5) + coefs.offset
+
+
+def _convert_uvp6(raw, coefs):
+    """UVP6 (UserPolynomialSensor) - Sea-Bird's "User Polynomial" convention.
+
+    Not from seabirdscientific - no equation exists there for this, dedicated
+    or generic.
+
+    INPUT:
+      raw    =  raw voltage                                  [ array-like ]
+      coefs  =  UVP6Coefficients (a0, a1, a2, a3)
+
+    OUTPUT:
+      value                                                   [ sensor-defined units ]
+    """
+    return coefs.a0 + coefs.a1 * raw + coefs.a2 * raw ** 2 + coefs.a3 * raw ** 3
+
+
 def _find_companion_xmlcon(hex_file):
     """Find the .XMLCON file next to a .hex file.
 
@@ -108,8 +163,8 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
       xmlconfile        =  path to the matching .XMLCON               [ str or Path ]
       sample_interval   =  time between scans                        [ s ]
       convert_optional  =  also convert chlorophyll/turbidity/oxygen/ph/
-                           transmittance (skipped, filled with NaN,
-                           if False)                                  [ bool ]
+                           transmittance/fluorescence/par/spar/uvp6
+                           (skipped, filled with NaN, if False)       [ bool ]
 
     OUTPUT:
       pressure, temperature, conductivity, salinity, and optional
@@ -186,6 +241,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
         ph = np.full(len(temperature), np.nan)
         transmittance = np.full(len(temperature), np.nan)
         fluorescence = np.full(len(temperature), np.nan)
+        par = np.full(len(temperature), np.nan)
+        spar = np.full(len(temperature), np.nan)
+        uvp6 = np.full(len(temperature), np.nan)
     else:
         if coeffs.chlorophyll is not None and "chlorophyll" in channels:
             chlorophyll = conv.convert_eco(raw=raw_data[channels["chlorophyll"]], coefs=coeffs.chlorophyll)
@@ -212,9 +270,26 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
             transmittance = np.full(len(temperature), np.nan)
 
         if coeffs.fluorescence is not None and "fluorescence" in channels:
-            fluorescence = conv.convert_eco(raw=raw_data[channels["fluorescence"]], coefs=coeffs.fluorescence)
+            fluorescence = _convert_flf_fluorometer(raw_data[channels["fluorescence"]], coeffs.fluorescence)
         else:
             fluorescence = np.full(len(temperature), np.nan)
+
+        if coeffs.par is not None and "par" in channels:
+            par = _convert_par_logarithmic(raw_data[channels["par"]], coeffs.par)
+        else:
+            par = np.full(len(temperature), np.nan)
+
+        if coeffs.spar is not None and "spar" in channels:
+            # convert_spar_biospherical only reads .conversion_factor, so our own
+            # SparCoefficients satisfies it directly.
+            spar = conv.convert_spar_biospherical(raw_data[channels["spar"]], coeffs.spar)
+        else:
+            spar = np.full(len(temperature), np.nan)
+
+        if coeffs.uvp6 is not None and "uvp6" in channels:
+            uvp6 = _convert_uvp6(raw_data[channels["uvp6"]], coeffs.uvp6)
+        else:
+            uvp6 = np.full(len(temperature), np.nan)
 
         if coeffs.oxygen_primary is not None and "oxygen_primary" in channels:
             oxygen = conv.convert_sbe43_oxygen(
@@ -249,6 +324,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
              "ph": ph,
              "transmittance": transmittance,
              "fluorescence": fluorescence,
+             "par": par,
+             "spar": spar,
+             "uvp6": uvp6,
              "flag": flag,
                }
      )

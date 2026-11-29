@@ -210,11 +210,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         
             data = data.drop(columns=['flag'])
 
-            # P/T/C/salinity only for now - caldip only needs these. Other sensors
-            # (oxygen, chlorophyll, turbidity, PAR, ...) deliberately excluded here;
-            # they'd need per-sensor-model SBE names from the XMLCON (the separate,
-            # not-yet-done sensor-typing work) rather than one fixed name each like
-            # T/C/P/S have - come back to this once that's built.
+            # Always written: P/T/C/salinity - caldip only needs these.
             sbe_names = [
                 ('pressure', 'prDM', 'Pressure, Digiquartz', 'db'),
                 ('temperature', 't090C', 'Temperature', 'ITS-90, deg C'),
@@ -228,6 +224,18 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 ('salinity', 'sal00', 'Salinity, Practical', 'PSU'),
                 ('salinity2', 'sal11', 'Salinity, Practical, 2', 'PSU'),
             ]
+            # Real Sea-Bird names/units for the convert_optional columns.
+            # fluorescence/uvp6 keep their raw column name - no fixed real name exists.
+            optional_sbe_names = {
+                'oxygen': ('sbeox0ML_L', 'Oxygen, SBE 43', 'mL/L'),
+                'chlorophyll': ('flECO-AFL', 'Fluorescence, WET Labs ECO-AFL', 'mg/m^3'),
+                'turbidity': ('turbWETntu0', 'Turbidity, WET Labs ECO', 'NTU'),
+                'ph': ('ph', 'pH', ''),
+                'transmittance': ('CStarTr0', 'Beam Transmission, WET Labs C-Star', '%'),
+                'par': ('par_log', 'PAR/Irradiance, Biospherical/Licor', 'umol photons/m^2/s'),
+                'spar': ('spar', 'SPAR/Surface Irradiance', 'umol photons/m^2/s'),
+            }
+
             sbe_cols = [c for c in sbe_names if c[0] in data.columns]
             # timeJ is core timing info (needed downstream e.g. for LADCP time merging),
             # not an optional sensor - always written when ref_time gave us one, regardless
@@ -236,7 +244,16 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 sbe_cols = sbe_cols + [('timeJ', 'timeJ', 'Julian Days', '')]
             if convert_optional:
                 named = {c[0] for c in sbe_cols}
-                sbe_cols = sbe_cols + [(col, col, col, "") for col in data.columns if col not in named]
+                extra_cols = []
+                for col in data.columns:
+                    if col in named:
+                        continue
+                    if col in optional_sbe_names:
+                        label, desc, units = optional_sbe_names[col]
+                        extra_cols.append((col, label, desc, units))
+                    else:
+                        extra_cols.append((col, col, col, ""))
+                sbe_cols = sbe_cols + extra_cols
 
             start_time = None
             if ref_time is not None:

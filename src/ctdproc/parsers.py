@@ -15,6 +15,45 @@ from seabirdscientific.cal_coefficients import (
 )
 
 
+# Not from seabirdscientific - its PARCoefficients/SPARCoefficients implement a
+# different equation (verified against SBE App Notes 11LICOR/47/the SBE Data
+# Processing manual's own .xmlcon field reference) than this group's real
+# PAR_BiosphericalLicorChelseaSensor/SPAR_Sensor instruments actually use.
+@dataclass
+class ParLogCoefficients:
+    m: float
+    b: float
+    calibration_constant: float
+    multiplier: float
+    offset: float
+
+
+@dataclass
+class SparCoefficients:
+    conversion_factor: float
+    ratio_multiplier: float
+
+
+# Not ECOCoefficients/convert_eco - the real Sea Tech/WET Labs FLF equation
+# (SBE Data Processing manual, "Configuring Instrument" section) is
+# concentration = (raw * scale_factor / 5) + offset, not slope * (raw - offset).
+@dataclass
+class FLFCoefficients:
+    scale_factor: float
+    offset: float
+
+
+# Not from seabirdscientific - no equation for this at all there, dedicated or
+# generic. Sea-Bird's own "User Polynomial" convention (SBE Data Processing
+# manual, "Configuring Instrument" section): Val = a0 + a1*V + a2*V^2 + a3*V^3.
+@dataclass
+class UVP6Coefficients:
+    a0: float
+    a1: float
+    a2: float
+    a3: float
+
+
 @dataclass
 class CTDCoefficients:
     temperature_primary: Optional[TemperatureFrequencyCoefficients] = None
@@ -26,10 +65,13 @@ class CTDCoefficients:
     oxygen_secondary: Optional[Oxygen43Coefficients] = None
     chlorophyll: Optional[ECOCoefficients] = None
     turbidity: Optional[ECOCoefficients] = None
-    fluorescence: Optional[ECOCoefficients] = None
+    fluorescence: Optional[FLFCoefficients] = None
     altimeter: Optional[AltimeterCoefficients] = None
     ph: Optional[PH18Coefficients] = None
     transmissometer: Optional[CstarCoefficients] = None
+    par: Optional[ParLogCoefficients] = None
+    spar: Optional[SparCoefficients] = None
+    uvp6: Optional[UVP6Coefficients] = None
 
 
 def detect_sensor_config(xml_file: str):
@@ -114,8 +156,9 @@ _VOLTAGE_SENSOR_COEFF_FIELD = {
     "pH_Sensor": "ph",
     "WET_LabsCStar": "transmissometer",
     "FluoroSeatechWetlabsFLF_Sensor": "fluorescence",
-    # NOT YET SUPPORTED - no CTDCoefficients field or load_xmlcon parsing branch exists
-    # for this yet. Seen in real XMLCONs: UserPolynomialSensor (UVP6) in 2026_2.
+    "PAR_BiosphericalLicorChelseaSensor": "par",
+    "SPAR_Sensor": "spar",
+    "UserPolynomialSensor": "uvp6",
 }
 
 
@@ -298,13 +341,13 @@ def load_xmlcon(xml_file: str) -> CTDCoefficients:
             )
 
         # --------------------------------------------------
-        # FLUORESCENCE (older WET Labs Seatech FLF, distinct from the ECO
-        # FluoroWetlabECO_AFL_FL_Sensor above - field name is Offset not Vblank)
+        # FLUORESCENCE (Sea Tech/WET Labs FLF - a different sensor family and
+        # equation than FluoroWetlabECO_AFL_FL_Sensor above)
         # --------------------------------------------------
         flf = sensor.find("FluoroSeatechWetlabsFLF_Sensor")
         if flf is not None:
-            coeffs.fluorescence = ECOCoefficients(
-                slope=float(flf.findtext("ScaleFactor")),
+            coeffs.fluorescence = FLFCoefficients(
+                scale_factor=float(flf.findtext("ScaleFactor")),
                 offset=float(flf.findtext("Offset")),
             )
 
@@ -327,6 +370,41 @@ def load_xmlcon(xml_file: str) -> CTDCoefficients:
                 m=float(cstar.findtext("M")),
                 b=float(cstar.findtext("B")),
                 path_length=float(cstar.findtext("PathLength")),
+            )
+
+        # --------------------------------------------------
+        # PAR (underwater, Biospherical/LI-COR/Chelsea log-amp sensor)
+        # --------------------------------------------------
+        par = sensor.find("PAR_BiosphericalLicorChelseaSensor")
+        if par is not None:
+            coeffs.par = ParLogCoefficients(
+                m=float(par.findtext("M")),
+                b=float(par.findtext("B")),
+                calibration_constant=float(par.findtext("CalibrationConstant")),
+                multiplier=float(par.findtext("Multiplier")),
+                offset=float(par.findtext("Offset")),
+            )
+
+        # --------------------------------------------------
+        # SPAR (surface PAR)
+        # --------------------------------------------------
+        spar = sensor.find("SPAR_Sensor")
+        if spar is not None:
+            coeffs.spar = SparCoefficients(
+                conversion_factor=float(spar.findtext("ConversionFactor")),
+                ratio_multiplier=float(spar.findtext("RatioMultiplier")),
+            )
+
+        # --------------------------------------------------
+        # UVP6 (User Polynomial)
+        # --------------------------------------------------
+        uvp = sensor.find("UserPolynomialSensor")
+        if uvp is not None:
+            coeffs.uvp6 = UVP6Coefficients(
+                a0=float(uvp.findtext("A0")),
+                a1=float(uvp.findtext("A1")),
+                a2=float(uvp.findtext("A2")),
+                a3=float(uvp.findtext("A3")),
             )
 
     return coeffs
