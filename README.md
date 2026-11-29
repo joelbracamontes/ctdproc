@@ -139,8 +139,7 @@ MIXSED2_045,9.0,34.7166
 - `.cnv` output skips oxygen/chlorophyll/turbidity/PAR. These are already
   parsed and can be converted from the XMLCON, just not written into the
   `.cnv` yet.
-- Missing conversion for:
-  `UVP6`, `pH_Sensor`, `WET_LabsCStar`, and `FluoroSeatechWetlabsFLF_Sensor`.
+- Missing conversion for: `UVP6`.
 - `ctdalign_finder` only resolves lag in whole multiples of the sample interval
   (e.g. ~0.042 s at 24 Hz) - nothing in between.
 - `cellTM_finder`'s search grid (α 0.01–0.09, τ 1–16) is fixed, same for

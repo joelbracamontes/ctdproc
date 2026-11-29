@@ -6,8 +6,10 @@ from typing import Optional
 from seabirdscientific.cal_coefficients import (
     AltimeterCoefficients,
     ConductivityCoefficients,
+    CstarCoefficients,
     ECOCoefficients,
     Oxygen43Coefficients,
+    PH18Coefficients,
     PressureDigiquartzCoefficients,
     TemperatureFrequencyCoefficients,
 )
@@ -24,7 +26,10 @@ class CTDCoefficients:
     oxygen_secondary: Optional[Oxygen43Coefficients] = None
     chlorophyll: Optional[ECOCoefficients] = None
     turbidity: Optional[ECOCoefficients] = None
+    fluorescence: Optional[ECOCoefficients] = None
     altimeter: Optional[AltimeterCoefficients] = None
+    ph: Optional[PH18Coefficients] = None
+    transmissometer: Optional[CstarCoefficients] = None
 
 
 def detect_sensor_config(xml_file: str):
@@ -106,11 +111,11 @@ _VOLTAGE_SENSOR_COEFF_FIELD = {
     "FluoroWetlabECO_AFL_FL_Sensor": "chlorophyll",
     "TurbidityMeter": "turbidity",
     "AltimeterSensor": "altimeter",
+    "pH_Sensor": "ph",
+    "WET_LabsCStar": "transmissometer",
+    "FluoroSeatechWetlabsFLF_Sensor": "fluorescence",
     # NOT YET SUPPORTED - no CTDCoefficients field or load_xmlcon parsing branch exists
-    # for these yet, so their voltage channel is decoded but left unnamed/unconverted.
-    # Seen in real XMLCONs: UserPolynomialSensor (UVP6) + pH_Sensor + WET_LabsCStar
-    # (transmissometer) in 2026_2; FluoroSeatechWetlabsFLF_Sensor (older fluorometer,
-    # distinct from FluoroWetlabECO_AFL_FL_Sensor above) in 2012.
+    # for this yet. Seen in real XMLCONs: UserPolynomialSensor (UVP6) in 2026_2.
 }
 
 
@@ -290,6 +295,38 @@ def load_xmlcon(xml_file: str) -> CTDCoefficients:
             coeffs.altimeter = AltimeterCoefficients(
                 slope=float(alt.findtext("ScaleFactor")),
                 offset=float(alt.findtext("Offset")),
+            )
+
+        # --------------------------------------------------
+        # FLUORESCENCE (older WET Labs Seatech FLF, distinct from the ECO
+        # FluoroWetlabECO_AFL_FL_Sensor above - field name is Offset not Vblank)
+        # --------------------------------------------------
+        flf = sensor.find("FluoroSeatechWetlabsFLF_Sensor")
+        if flf is not None:
+            coeffs.fluorescence = ECOCoefficients(
+                slope=float(flf.findtext("ScaleFactor")),
+                offset=float(flf.findtext("Offset")),
+            )
+
+        # --------------------------------------------------
+        # PH
+        # --------------------------------------------------
+        ph = sensor.find("pH_Sensor")
+        if ph is not None:
+            coeffs.ph = PH18Coefficients(
+                slope=float(ph.findtext("Slope")),
+                offset=float(ph.findtext("Offset")),
+            )
+
+        # --------------------------------------------------
+        # TRANSMISSOMETER (WET Labs C-Star)
+        # --------------------------------------------------
+        cstar = sensor.find("WET_LabsCStar")
+        if cstar is not None:
+            coeffs.transmissometer = CstarCoefficients(
+                m=float(cstar.findtext("M")),
+                b=float(cstar.findtext("B")),
+                path_length=float(cstar.findtext("PathLength")),
             )
 
     return coeffs
