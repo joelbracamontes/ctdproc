@@ -35,6 +35,9 @@ REF_DIR = FIXTURES_DIR / "reference"
 REF_DIR.mkdir(exist_ok=True)
 
 CAST = "MIXSED2_000"
+# Short slice used for per-stage fixtures below; full cast used for the
+# .cnv integration output at the bottom of this script.
+CAST_SHORT = "MIXSED2_000_short"
 SAMPLE_DT = 1 / 24
 BAD_FLAG = np.float64(-9.99e-29)
 
@@ -43,8 +46,8 @@ with open(FIXTURES_DIR / "config.yaml") as _f:
 
 
 def save(df: pd.DataFrame, name: str) -> None:
-    path = REF_DIR / f"{name}.csv.gz"
-    df.to_csv(path, index=False, float_format="%.6g", compression="gzip")
+    path = REF_DIR / f"{name}.csv"
+    df.to_csv(path, index=False, float_format="%.6g")
     print(
         f"  saved {path.name}  ({path.stat().st_size // 1024}KB, {len(df)} rows × {len(df.columns)} cols)"
     )
@@ -53,8 +56,8 @@ def save(df: pd.DataFrame, name: str) -> None:
 if __name__ == "__main__":
     steps = {s["name"]: s for s in CONFIG_FEATURES}
 
-    print(f"Loading {CAST} ...")
-    raw = load_raw_data(RAW_DIR / f"{CAST}.hex")
+    print(f"Loading {CAST_SHORT} ...")
+    raw = load_raw_data(RAW_DIR / f"{CAST_SHORT}.hex", xmlconfile=RAW_DIR / f"{CAST}.xmlcon")
     data = convert_data(raw, RAW_DIR / f"{CAST}.xmlcon", SAMPLE_DT)
     save(data, "stage_00_convert")
 
@@ -75,14 +78,17 @@ if __name__ == "__main__":
     save(data, "stage_04_celltm")
 
     print("loop_edit ...")
-    data, _ = apply_loop_edit(data, steps["loop_edit"], SAMPLE_DT, BAD_FLAG)
+    short_loop_step = dict(steps["loop_edit"])
+    short_loop_step["min_soak_depth"] = [75]
+    short_loop_step["max_soak_depth"] = [80]
+    data, _ = apply_loop_edit(data, short_loop_step, SAMPLE_DT, BAD_FLAG)
     save(data, "stage_05_loop_edit")
 
     print("bin ...")
-    bin_results, _, output_names = apply_bin(data, steps["bin"], BAD_FLAG, CAST)
-    # output_names: ['MIXSED2_000_24scans.cnv', 'downMIXSED2_000_1dbar.cnv']
+    bin_results, _, output_names = apply_bin(data, steps["bin"], BAD_FLAG, CAST_SHORT)
+    # output_names: ['MIXSED2_000_short_24scans.cnv', 'downMIXSED2_000_short_1dbar.cnv']
     for bin_df, name in zip(bin_results, output_names):
-        label = Path(name).stem  # e.g. MIXSED2_000_24scans
+        label = Path(name).stem  # e.g. MIXSED2_000_short_24scans
         save(bin_df, f"stage_06_bin_{label}")
 
     print("Generating .cnv reference files via full pipeline ...")
