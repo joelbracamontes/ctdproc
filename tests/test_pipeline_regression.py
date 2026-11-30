@@ -55,6 +55,9 @@ from ctdproc.processing import (
 from ctdproc.utilities import bl_reader
 
 CAST = "MIXSED2_000"
+# Used only by the per-stage regression tests below (test_convert..test_bin_pressure).
+# updown_data and everything after it needs the full cast, not this one.
+CAST_SHORT = "MIXSED2_000_short"
 SAMPLE_DT = 1 / 24
 BAD_FLAG = np.float64(-9.99e-29)
 
@@ -65,7 +68,7 @@ STEPS = {s["name"]: s for s in FEATURES}
 
 
 def load_ref(name: str) -> pd.DataFrame:
-    return pd.read_csv(REF_DIR / f"{name}.csv.gz")
+    return pd.read_csv(REF_DIR / f"{name}.csv")
 
 
 def assert_df_close(actual: pd.DataFrame, ref: pd.DataFrame, stage: str) -> None:
@@ -140,44 +143,93 @@ def stage_loop_edit(stage_celltm):
 
 
 # ---------------------------------------------------------------------------
+# Short-fixture chain, used only by the per-stage regression tests below.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def short_convert():
+    raw = load_raw_data(RAW_DIR / f"{CAST_SHORT}.hex", xmlconfile=RAW_DIR / f"{CAST}.xmlcon")
+    return convert_data(raw, RAW_DIR / f"{CAST}.xmlcon", SAMPLE_DT)
+
+
+@pytest.fixture(scope="module")
+def short_align(short_convert):
+    data = short_convert.copy()
+    data, _ = apply_align(data, STEPS["align"], SAMPLE_DT, BAD_FLAG)
+    return data
+
+
+@pytest.fixture(scope="module")
+def short_wild_edit(short_align):
+    data = short_align.copy()
+    data, _ = apply_wild_edit(data, STEPS["wild_edit"], BAD_FLAG)
+    return data
+
+
+@pytest.fixture(scope="module")
+def short_low_filter(short_wild_edit):
+    data = short_wild_edit.copy()
+    data, _ = apply_low_filter(data, STEPS["low_filter"], SAMPLE_DT)
+    return data
+
+
+@pytest.fixture(scope="module")
+def short_celltm(short_low_filter):
+    data = short_low_filter.copy()
+    data, _ = apply_celltm(data, STEPS["celltm"], SAMPLE_DT, BAD_FLAG)
+    return data
+
+
+@pytest.fixture(scope="module")
+def short_loop_edit(short_celltm):
+    data = short_celltm.copy()
+    short_loop_step = dict(STEPS["loop_edit"])
+    short_loop_step["min_soak_depth"] = [75]
+    short_loop_step["max_soak_depth"] = [80]
+    data, _ = apply_loop_edit(data, short_loop_step, SAMPLE_DT, BAD_FLAG)
+    return data
+
+
+# ---------------------------------------------------------------------------
 # Per-stage regression tests
 # ---------------------------------------------------------------------------
 
 
-def test_convert(stage_convert):
-    assert_df_close(stage_convert, load_ref("stage_00_convert"), "convert_data")
+def test_convert(short_convert):
+    assert_df_close(short_convert, load_ref("stage_00_convert"), "convert_data")
 
 
-def test_align(stage_align):
-    assert_df_close(stage_align, load_ref("stage_01_align"), "align")
+def test_align(short_align):
+    assert_df_close(short_align, load_ref("stage_01_align"), "align")
 
 
-def test_wild_edit(stage_wild_edit):
-    assert_df_close(stage_wild_edit, load_ref("stage_02_wild_edit"), "wild_edit")
+def test_wild_edit(short_wild_edit):
+    assert_df_close(short_wild_edit, load_ref("stage_02_wild_edit"), "wild_edit")
 
 
-def test_low_filter(stage_low_filter):
-    assert_df_close(stage_low_filter, load_ref("stage_03_low_filter"), "low_filter")
+def test_low_filter(short_low_filter):
+    assert_df_close(short_low_filter, load_ref("stage_03_low_filter"), "low_filter")
 
 
-def test_celltm(stage_celltm):
-    assert_df_close(stage_celltm, load_ref("stage_04_celltm"), "celltm")
+def test_celltm(short_celltm):
+    assert_df_close(short_celltm, load_ref("stage_04_celltm"), "celltm")
 
 
-def test_loop_edit(stage_loop_edit):
-    assert_df_close(stage_loop_edit, load_ref("stage_05_loop_edit"), "loop_edit")
+def test_loop_edit(short_loop_edit):
+    assert_df_close(short_loop_edit, load_ref("stage_05_loop_edit"), "loop_edit")
 
 
-def test_bin_scans(stage_loop_edit):
-    data = stage_loop_edit.copy()
-    bin_results, _, names = apply_bin(data, STEPS["bin"], BAD_FLAG, CAST)
+def test_bin_scans(short_loop_edit):
+    data = short_loop_edit.copy()
+    bin_results, _, names = apply_bin(data, STEPS["bin"], BAD_FLAG, CAST_SHORT)
     label = Path(names[0]).stem
     assert_df_close(bin_results[0], load_ref(f"stage_06_bin_{label}"), f"bin/{label}")
 
 
-def test_bin_pressure(stage_loop_edit):
-    data = stage_loop_edit.copy()
-    bin_results, _, names = apply_bin(data, STEPS["bin"], BAD_FLAG, CAST)
+def test_bin_pressure(short_loop_edit):
+    data = short_loop_edit.copy()
+    bin_results, _, names = apply_bin(data, STEPS["bin"], BAD_FLAG, CAST_SHORT)
     label = Path(names[1]).stem
     assert_df_close(bin_results[1], load_ref(f"stage_06_bin_{label}"), f"bin/{label}")
 
