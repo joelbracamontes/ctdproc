@@ -25,7 +25,6 @@ dependencies = [
     "numpy~=2.0.2",
     "pandas~=2.3.3",
     "scipy~=1.13.1",
-    "plotly~=6.3.1",
     "PyYAML~=6.0",
     # required by the vendored seabirdscientific 3.1.2 (src/seabirdscientific/) -
     # not needed by the old 2.7.8 fork this replaced. read_hex_file returns an
