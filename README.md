@@ -38,6 +38,15 @@ This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope` subcomma
 each taking a config path; `--data-dir`/`--output-dir` override the config's own
 `constants.data_dir`/`output_dir`). `ctdproc --help` lists them all.
 
+Two equivalent ways to run anything here - pick whichever you prefer:
+
+```bash
+ctdproc process config.yaml           ==  python -m ctdproc config.yaml
+ctdproc align config_align.yaml       ==  python -m ctdproc.ctdalign_finder config_align.yaml
+ctdproc celltm config_celltm.yaml     ==  python -m ctdproc.cellTM_finder config_celltm.yaml
+ctdproc slope config_slopecorr.yaml   ==  python -m ctdproc.slopecorrection_finder config_slopecorr.yaml
+```
+
 ---
 
 ## Quick start
