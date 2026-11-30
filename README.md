@@ -1,5 +1,8 @@
 # ctdproc
 
+[![Run tests](https://github.com/joelbracamontes/ctdproc/actions/workflows/tests.yml/badge.svg)](https://github.com/joelbracamontes/ctdproc/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+
 Processes raw Sea-Bird SBE 911plus CTD data: `.hex`/`.XMLCON` in,
 calibration-corrected `.cnv` out. Works on any cruise's hex/XMLCON pair
 (sensor setup is detected from the XMLCON itself) - `name:`/`ind:` in the
