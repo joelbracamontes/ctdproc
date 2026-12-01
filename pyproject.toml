@@ -30,6 +30,8 @@ dependencies = [
     # not needed by the old 2.7.8 fork this replaced. read_hex_file returns an
     # xr.Dataset now, so this is a real pipeline dependency, not just tests.
     "xarray>=2024.10.0",
+    # netCDF output backend for netcdf.py's write_cast_netcdf() (engine="netcdf4").
+    "netCDF4>=1.6.0",
 ]
 
 [project.scripts]
