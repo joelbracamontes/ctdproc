@@ -1,16 +1,6 @@
 """Tests for ctdproc.netcdf - the CF/ACDD netCDF writer (cast_to_dataset /
 write_cast_netcdf), plus its internal helpers (_clean_attrs, _cast_start_time,
 _history_line, _process_log_to_history).
-
-Conventions asserted here (dimension name, QARTOD flag values/meanings,
-`{var}_qc` naming + ancillary_variables, provenance block, `history` line
-format) were cross-checked this week against the real ocean-uhh/ctdcast
-source, not invented - see the project_netcdf_standards_future_work memory
-for the verification trail. The optional-variable gate (test_optional_*)
-guards against a real bug caught while wiring this into main.py:
-convert_data() always creates the oxygen/chlorophyll/etc. columns (NaN-filled
-when not requested), so column presence alone is not enough to decide
-whether to write them.
 """
 
 import sys
@@ -103,10 +93,6 @@ def test_core_variable_absent_when_column_missing():
 
 
 def test_bad_flag_sentinel_replaced_with_nan():
-    # wild_edit/loop_edit overwrite flagged scans in-place with this sentinel
-    # (main.py's BAD_FLAG_VALUE) - cast_to_dataset must not write it through
-    # literally, or a reader of the .nc file would see -9.99e-29 as if it
-    # were real data, with no _FillValue match.
     data = _sample_data()
     data.loc[3, "temperature"] = -9.99e-29
     ds = cast_to_dataset(
@@ -142,9 +128,6 @@ def test_no_bad_flag_sentinel_present_leaves_data_unchanged():
 
 
 def test_optional_variables_excluded_by_default():
-    # convert_data() always creates these columns (NaN-filled) whether or not
-    # convert_optional was requested - cast_to_dataset must not write them
-    # just because the column exists.
     data = _sample_data(oxygen=np.full(10, np.nan), chlorophyll=np.full(10, np.nan))
     ds = cast_to_dataset(
         data, config=CONFIG, head=HEAD, base="test_000",
@@ -171,7 +154,6 @@ def test_optional_variables_included_when_requested():
 
 
 def test_optional_variable_requested_but_column_absent():
-    # convert_optional=True but the sensor simply isn't in this cast's data.
     ds = cast_to_dataset(
         _sample_data(), config=CONFIG, head=HEAD, base="test_000",
         text_process=TEXT_PROCESS, ctdproc_version="0.1.0",
@@ -181,8 +163,7 @@ def test_optional_variable_requested_but_column_absent():
 
 
 # ---------------------------------------------------------------------------
-# cast_to_dataset: QC flag companion variables (additive, dormant until
-# apply_qc_flags exists for real - this just proves the path works)
+# cast_to_dataset: QC flag companion variables
 # ---------------------------------------------------------------------------
 
 
