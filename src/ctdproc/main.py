@@ -51,6 +51,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
     apply_bin,
     apply_slope_correction,
     )
+    from .netcdf import cast_to_dataset, write_cast_netcdf
     from pathlib import Path
 
     with open(yaml_file, "r") as file:
@@ -110,6 +111,16 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
             f"  - no: write only pressure/temperature/conductivity/salinity (default)"
         )
     convert_optional = convert_optional_cfg == 'yes'
+
+    convert_netcdf_cfg = config['constants'].get('convert_netcdf', 'no')
+    if convert_netcdf_cfg not in ('yes', 'no'):
+        raise ValueError(
+            f"config error: constants.convert_netcdf = {convert_netcdf_cfg!r} "
+            f"is not a recognized value. Valid options are:\n"
+            f"  - yes: also write a CF/ACDD netCDF file alongside the .cnv/bin output\n"
+            f"  - no: write only the .cnv/bin text output (default)"
+        )
+    convert_netcdf = convert_netcdf_cfg == 'yes'
 
     validate_features(
         config.get('features'),
@@ -192,6 +203,20 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                         mode="a",
                         index=False
                     )
+
+                    if convert_netcdf:
+                        ds = cast_to_dataset(
+                            bin_data,
+                            config=config,
+                            head=head,
+                            base=base,
+                            text_process=text_process + bin_log,
+                            ctdproc_version=ctdproc_version,
+                            cell_methods="mean",
+                            convert_optional=convert_optional,
+                            bad_flag_value=BAD_FLAG_VALUE,
+                        )
+                        write_cast_netcdf(ds, Path(filename).with_suffix(".nc"))
 
 
         if config['constants']['convert'] == 'yes':
@@ -315,6 +340,19 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 mode="a",
                 na_rep="nan",
             )
+
+            if convert_netcdf:
+                ds = cast_to_dataset(
+                    data,
+                    config=config,
+                    head=head,
+                    base=base,
+                    text_process=text_process,
+                    ctdproc_version=ctdproc_version,
+                    convert_optional=convert_optional,
+                    bad_flag_value=BAD_FLAG_VALUE,
+                )
+                write_cast_netcdf(ds, output_dir / (base + "_24hz.nc"))
 
         print('processed_'+str(j).zfill(3))
 

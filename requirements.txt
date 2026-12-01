@@ -10,6 +10,9 @@ PyYAML~=6.0
 # read_hex_file returns an xr.Dataset now, so this is a real pipeline dependency
 xarray>=2024.10.0
 
+# netCDF output backend for netcdf.py's write_cast_netcdf() (engine="netcdf4")
+netCDF4>=1.6.0
+
 # only for running tests/test_eos80.py (deprecated legacy shims ctdproc's own
 # pipeline never calls) - not needed to run the pipeline itself
 seawater>=3.3.3
