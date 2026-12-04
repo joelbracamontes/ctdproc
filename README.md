@@ -3,11 +3,12 @@
 [![Run tests](https://github.com/joelbracamontes/ctdproc/actions/workflows/tests.yml/badge.svg)](https://github.com/joelbracamontes/ctdproc/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
 
-Processes raw Sea-Bird SBE 911plus CTD data: `.hex`/`.XMLCON` in,
-calibration-corrected `.cnv` out. Works on any cruise's hex/XMLCON pair
-(sensor setup is detected from the XMLCON itself) - `name:`/`ind:` in the
-config just pick the cast. Output feeds into [`caldip`](../caldip) for the
-calibration-dip stats.
+Processes raw Sea-Bird SBE 911plus CTD (Conductivity-Temperature-Depth) data:
+`.hex` (raw cast) + `.XMLCON` (sensor config) in, calibration-corrected `.cnv`
+out. Works on any cruise's hex/XMLCON pair (sensor setup is detected from the
+XMLCON itself) - `name:`/`ind:` in the config just pick the cast. Output feeds
+into [`caldip`](../caldip), which compares the CTD against a reference
+instrument lowered alongside it (a "calibration dip").
 
 ---
 
@@ -79,7 +80,7 @@ ctdproc process config.yaml
 
 4. Check `proc/MIXSED2_001_24hz.cnv`: Sea-Bird-style header, then P/T/T2/C/C2
    (+ `timeJ`, since `time_ref` is set above) at 24 Hz. No `sal00`/`sal11`
-   yet - salinity needs `celltm` or `slope_corr` to have run first.
+   (salinity) yet - salinity needs `celltm` or `slope_corr` to have run first.
 
 From here, add one correction step at a time. Each one needs real fitted
 coefficients from one of the three finders below, not a guessed number.
@@ -166,7 +167,7 @@ MIXSED2_045,9.0,34.7166
   (e.g. ~0.042 s at 24 Hz) - nothing in between.
 - `cellTM_finder`'s search grid (α 0.01–0.09, τ 1–16) is fixed, same for
   every cast and sensor, not something you can set per campaign.
-- `slopecorrection_finder` and `cellTM_finder` need improvement for outliers detection routines
+- `slopecorrection_finder`'s and `cellTM_finder`'s outlier-detection routines need improvement.
 - The vendored `seabirdscientific/` has one local patch: latin-1 decoding
   in `instrument_data.py`. If your cruise's metadata (ship name, PI, etc.)
   is plain ASCII, you can `pip install seabirdscientific` straight over it
