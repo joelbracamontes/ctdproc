@@ -136,6 +136,12 @@ def _scans_in_window():
     return max(1, min(w, max_scans))
 
 
+# Computed once and shared by every test below - _tau_correction_old alone
+# takes ~35s on the full fixture cast.
+OLD_DVDT = _tau_correction_old(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
+NEW_DVDT = _tau_correction_new(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
+
+
 # ===========================================================================
 # Tests: tau correction
 # ===========================================================================
@@ -144,8 +150,7 @@ def _scans_in_window():
 def test_dvdt_interior_identical():
     """Interior dvdt values must match to float64 precision."""
     scans_per_side = floor(1.0 / 2 / SAMPLE_INTERVAL)
-    old = _tau_correction_old(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
-    new = _tau_correction_new(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
+    old, new = OLD_DVDT, NEW_DVDT
     interior = slice(scans_per_side, len(VOLTAGE) - scans_per_side)
     # max absolute difference is ~2e-16 (machine epsilon) from
     # different fp paths: linregress QR vs savgol convolution coefficients.
@@ -162,16 +167,14 @@ def test_dvdt_interior_identical():
 def test_dvdt_boundary_zeros():
     """Boundary scans must be zero in both implementations."""
     scans_per_side = floor(1.0 / 2 / SAMPLE_INTERVAL)
-    old = _tau_correction_old(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
-    new = _tau_correction_new(VOLTAGE, SAMPLE_INTERVAL, window_size=1)
+    old, new = OLD_DVDT, NEW_DVDT
     assert np.all(old[:scans_per_side] == 0.0), "old boundary not zero"
     assert np.all(new[:scans_per_side] == 0.0), "new boundary not zero"
 
 
 def test_full_oxygen_array_unchanged():
     """End-to-end oxygen conversion must be identical."""
-    old_dvdt = _tau_correction_old(VOLTAGE, SAMPLE_INTERVAL)
-    new_dvdt = _tau_correction_new(VOLTAGE, SAMPLE_INTERVAL)
+    old_dvdt, new_dvdt = OLD_DVDT, NEW_DVDT
 
     old_ox = conv._convert_sbe43_oxygen(
         VOLTAGE, TEMP_C, PRESSURE, SALINITY, COEFS_OX, old_dvdt
