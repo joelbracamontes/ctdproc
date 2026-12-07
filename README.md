@@ -115,6 +115,11 @@ features:                 # only the uncommented steps run, in this order
 - `.cnv` output carries P/T/C/salinity by default, plus `timeJ` whenever
   `time_ref` is set (always - not gated by `convert_optional` below, since
   it's core timing info, not an optional sensor).
+- The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`, `downMIXSED2_001_1dbar.cnv`, ...)
+  in the same Sea-Bird style as the 24 Hz file: `# name` header, `*END*`, whitespace-separated
+  columns. `timeJ` is the mean time of the scans in each bin and `nbin` the number of scans
+  averaged. With `bin_type: ["elapsed_time"]`, `bin_size: [1.0]`, `type_profile: ["BOTH"]` the
+  1 s file can be used as the CTD input of an LADCP processing.
 - `constants.convert_optional: 'yes'` (default `'no'`) also computes and
   writes oxygen/chlorophyll/turbidity/ph/transmittance/fluorescence/par/spar/
   uvp6, each under its real Sea-Bird channel name/units where one exists

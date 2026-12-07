@@ -240,10 +240,8 @@ def test_bin_pressure(short_loop_edit):
 
 
 def _load_cnv_data(cnv_path: Path) -> pd.DataFrame:
-    """Parse a .cnv file written by main.py - either the SBE-style full
-    resolution output ('# name N = LABEL: ...' header, data after '*END*',
-    whitespace-separated) or the plain CSV the bin branch still writes
-    (comma-separated with its own pandas header row, '*'-prefixed metadata)."""
+    """Parse a .cnv file written by main.py: '# name N = LABEL: ...' header,
+    data after '*END*', whitespace-separated."""
     lines = cnv_path.read_text(encoding="utf-8").splitlines()
 
     sbe_columns = []
@@ -256,12 +254,8 @@ def _load_cnv_data(cnv_path: Path) -> pd.DataFrame:
             data_start = i + 1
             break
 
-    if data_start is not None:
-        data_text = "\n".join(lines[data_start:])
-        return pd.read_csv(StringIO(data_text), sep=r"\s+", header=None, names=sbe_columns)
-
-    data_lines = [l for l in lines if not l.startswith("*")]
-    return pd.read_csv(StringIO("\n".join(data_lines)))
+    data_text = "\n".join(lines[data_start:])
+    return pd.read_csv(StringIO(data_text), sep=r"\s+", header=None, names=sbe_columns)
 
 
 def test_full_pipeline_cnv_outputs(tmp_path):
