@@ -262,6 +262,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 decimales,
                 ctdproc_version,
                 convert_optional,
+                comment_lines=head + text_process,
             )
 
             if convert_netcdf:

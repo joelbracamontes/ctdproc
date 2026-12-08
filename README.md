@@ -78,7 +78,8 @@ cd proc
 ctdproc process config.yaml
 ```
 
-4. Check `proc/MIXSED2_001_24hz.cnv`: Sea-Bird-style header, then P/T/T2/C/C2
+4. Check `proc/MIXSED2_001_24hz.cnv`: Sea-Bird-style header (the raw hex header with
+   position and times, the processing log, the sensor calibrations), then P/T/T2/C/C2
    (+ `timeJ`, since `time_ref` is set above) at 24 Hz. No `sal00`/`sal11`
    (salinity) yet - salinity needs `celltm` or `slope_corr` to have run first.
 
@@ -115,6 +116,12 @@ features:                 # only the uncommented steps run, in this order
 - `.cnv` output carries P/T/C/salinity by default, plus `timeJ` whenever
   `time_ref` is set (always - not gated by `convert_optional` below, since
   it's core timing info, not an optional sensor).
+- The 24 Hz file and the binned files start with the same description of the cast: the raw hex
+  header (NMEA position, NMEA and System UTC times, ship, cruise, station, depth, sensor serial
+  numbers, instrument settings) and a log of the processing steps that were applied. A binned file
+  adds a `* binsize` line. The `# start_time` line holds the time that `time_ref` names. Every
+  header line starts with `*` or `#`, and there is one `# start_time`, `# nvalues` and `# interval`
+  line, because Sea-Bird style readers rely on that.
 - The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`, `downMIXSED2_001_1dbar.cnv`, ...)
   in the same Sea-Bird style as the 24 Hz file: `# name` header, `*END*`, whitespace-separated
   columns. `timeJ` is the mean time of the scans in each bin and `nbin` the number of scans
