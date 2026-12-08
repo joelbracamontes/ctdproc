@@ -78,8 +78,8 @@ ctdproc process config.yaml
 ```
 
 4. Check `proc/MIXSED2_001_24hz.cnv`: a Sea-Bird-style header, then P/T/T2/C/C2,
-   `timeJ` (since `time_ref` is set) and `timeS` at 24 Hz. There is no salinity yet:
-   `sal00`/`sal11` appear once `celltm` or `slope_corr` has run.
+   `sal00`/`sal11`, `timeJ` (since `time_ref` is set) and `timeS` at 24 Hz. Nothing is
+   corrected yet, so the salinity comes from the uncorrected conductivity.
 
 Then add one correction step at a time, with coefficients from the finders below.
 
@@ -110,8 +110,9 @@ features:                 # only the uncommented steps run, in this order
 ```
 
 - `slope_corr` has to come after `celltm`.
-- Each `.cnv` has P/T/C, salinity once `celltm` or `slope_corr` has run, and two time
-  columns. `timeJ` is the day of the year (1.0 = Jan 1 00:00) on the clock that `time_ref`
+- Each `.cnv` has P/T/C, practical salinity (`sal00`, `sal11`) and two time columns. The
+  salinity is computed from the conductivity, temperature and pressure as written, whatever
+  steps ran, so it always matches the conductivity in the file. `timeJ` is the day of the year (1.0 = Jan 1 00:00) on the clock that `time_ref`
   names, and is written when `time_ref` is set. `timeS` is the seconds since the first scan
   of the cast. A reader that accepts either column should say which one it prefers.
 - The 24 Hz file and the binned files share one header: the raw hex header (position, NMEA

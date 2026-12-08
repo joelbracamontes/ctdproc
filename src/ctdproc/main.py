@@ -49,6 +49,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
     apply_celltm,
     apply_loop_edit,
     apply_bin,
+    apply_salinity,
     apply_slope_correction,
     )
     from .netcdf import cast_to_dataset, write_cast_netcdf
@@ -151,6 +152,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         text_content.extend(["* " + line for line in head_coeff[19:]])
         text_content.append("* \n")
         text_process=[]
+        salinity_logged = False
 
         for step in config.get('features') or []:
             func_name = step.get('name')
@@ -183,6 +185,9 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 text_process.extend(log)
 
             elif func_name == 'bin':
+                data, log = apply_salinity(data, BAD_FLAG_VALUE)
+                text_process.extend(log)
+                salinity_logged = True
                 ref_time = config.get('constants', {}).get('time_ref')
                 if ref_time is not None:
                     # absolute time per scan, so each bin gets its mean time
@@ -235,6 +240,9 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
 
 
         if config['constants']['convert'] == 'yes':
+            data, log = apply_salinity(data, BAD_FLAG_VALUE)
+            if not salinity_logged:
+                text_process.extend(log)
             nominal_name = str(output_dir / (base + "_24hz.cnv"))
         
             ref_time = config.get('constants', {}).get('time_ref')

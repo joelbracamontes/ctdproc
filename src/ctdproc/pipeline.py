@@ -301,6 +301,46 @@ def apply_slope_correction(data, step, bad_flag_value=np.float64(-9.99e-29)):
     return data, text
 
 
+def apply_salinity(data, bad_flag_value=np.float64(-9.99e-29)):
+    """Compute practical salinity from the conductivity, temperature and pressure
+    that the data hold now, for the primary and the secondary sensor pair.
+
+    Whatever steps ran before, the salinity then matches the conductivity that is
+    written. A scan with a flagged conductivity, temperature or pressure keeps the
+    bad-flag value in the salinity. A pair is skipped when its conductivity or
+    temperature column is missing.
+
+    INPUT:
+      data            =  cast data                             [ DataFrame ]
+      bad_flag_value  =  sentinel for flagged scans               [ float ]
+
+    OUTPUT:
+      data  =  cast data with 'salinity' and 'salinity2'            [ DataFrame ]
+      text  =  .cnv-style processing log lines                      [ list[str] ]
+    """
+    text = []
+    for cond_var, temp_var, sal_var in (
+        ("conductivity", "temperature", "salinity"),
+        ("conductivity2", "temperature2", "salinity2"),
+    ):
+        if cond_var not in data.columns or temp_var not in data.columns:
+            continue
+        bad = (
+            (data[cond_var].values == bad_flag_value)
+            | (data[temp_var].values == bad_flag_value)
+            | (data["pressure"].values == bad_flag_value)
+        )
+        sal = gsw.SP_from_C(
+            10 * data[cond_var].values,
+            t=data[temp_var].values,
+            p=data["pressure"].values,
+        )
+        sal[bad] = bad_flag_value
+        data[sal_var] = sal
+        text.append(f"* {sal_var} from {cond_var}, {temp_var} and pressure\n")
+    return data, text
+
+
 def apply_loop_edit(data, step, sample_interval, bad_flag_value):
     """Flag scans affected by ship-roll-induced pressure reversals/slowdowns.
     Not suitable for calibration-dip casts (deliberate stationary bottle-stops).
