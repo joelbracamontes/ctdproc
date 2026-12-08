@@ -102,12 +102,33 @@ def test_header_follows_the_rules_of_sea_bird_style_parsers(full_run, name):
     for prefix in ("# nquan = ", "# nvalues = ", "# interval = ", "# start_time = ", "# bad_flag = "):
         assert sum(line.startswith(prefix) for line in header) == 1, prefix
     assert sum(line.startswith("** Latitude: ") for line in header) <= 1
+    assert sum(line.startswith("** Longitude: ") for line in header) <= 1
 
     nquan = int(next(line for line in header if line.startswith("# nquan = ")).split("=")[1])
     nvalues = int(next(line for line in header if line.startswith("# nvalues = ")).split("=")[1])
     assert sum(line.startswith("# name ") for line in header) == nquan
     assert len(text) - end - 1 == nvalues
     assert all(len(line.split()) == nquan for line in text[end + 1:])
+
+
+def _decimal(text):
+    """'-24 39.5700 W' or '024 39.57 W' as decimal degrees."""
+    degrees, minutes, letter = text.split()
+    value = abs(float(degrees)) + float(minutes) / 60.0
+    return -value if letter in "SW" else value
+
+
+@pytest.mark.parametrize("name, tolerance", [
+    ("MIXSED2_000_24hz.cnv", 1e-4), ("MIXSED2_000_24scans.cnv", 1e-3), ("downMIXSED2_000_1dbar.cnv", 1e-2),
+])
+def test_position_lines_agree_with_the_nmea_position_of_the_hex_header(full_run, name, tolerance):
+    header = _header(full_run / name)
+
+    def value(prefix):
+        return next(line for line in header if line.startswith(prefix)).split("=" if "NMEA" in prefix else ":", 1)[1].strip()
+
+    assert _decimal(value("** Latitude")) == pytest.approx(_decimal(value("* NMEA Latitude")), abs=tolerance)
+    assert _decimal(value("** Longitude")) == pytest.approx(_decimal(value("* NMEA Longitude")), abs=tolerance)
 
 
 def test_start_time_is_still_the_one_the_config_names(full_run):
