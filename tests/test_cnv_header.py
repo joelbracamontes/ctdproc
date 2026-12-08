@@ -101,6 +101,8 @@ def test_header_follows_the_rules_of_sea_bird_style_parsers(full_run, name):
 
     for prefix in ("# nquan = ", "# nvalues = ", "# interval = ", "# start_time = ", "# bad_flag = "):
         assert sum(line.startswith(prefix) for line in header) == 1, prefix
+    # some readers take the last line that merely starts with '# start_time' as the start time
+    assert sum(line.startswith("# start_time") for line in header) == 1
     assert sum(line.startswith("** Latitude: ") for line in header) <= 1
     assert sum(line.startswith("** Longitude: ") for line in header) <= 1
 

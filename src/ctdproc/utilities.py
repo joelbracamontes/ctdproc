@@ -54,6 +54,42 @@ def extract_sensor_array_xml(xmlcon_file: str) -> list:
     return [f"# {line}\n" for line in text[start:end].splitlines()]
 
 
+# The three clocks the raw hex header records, as (header field, short name).
+HEADER_CLOCKS = (
+    ("System UpLoad Time", "system_upload"),
+    ("NMEA UTC (Time)", "nmea_utc"),
+    ("System UTC", "system_utc"),
+)
+
+
+def extract_header_times(header):
+    """Read the cast start times that the raw hex header records for each clock.
+
+    The deck unit clock ('System UpLoad Time'), the GPS clock ('NMEA UTC (Time)')
+    and the acquisition computer clock ('System UTC') generally differ by a few
+    seconds. A clock that is missing from the header, or whose time cannot be read,
+    is left out.
+
+    INPUT:
+      header  =  header lines from extract_head_hex                      [ list[str] ]
+
+    OUTPUT:
+      start time of each clock found, keyed 'system_upload', 'nmea_utc' and
+      'system_utc'                                                  [ dict of datetime ]
+    """
+    found = {}
+    for line in header:
+        text = line.lstrip("* ").rstrip()
+        for field, name in HEADER_CLOCKS:
+            if text.startswith(field) and "=" in text and name not in found:
+                stamp = " ".join(text.split("=", 1)[1].split())
+                try:
+                    found[name] = datetime.datetime.strptime(stamp, '%b %d %Y %H:%M:%S')
+                except ValueError:
+                    pass
+    return {name: found[name] for _, name in HEADER_CLOCKS if name in found}
+
+
 def add_timestamp(ref_time, header, scans, sample_interval):
     """Convert a scan index into a Julian day-of-year timestamp.
 
