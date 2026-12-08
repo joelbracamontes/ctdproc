@@ -77,9 +77,9 @@ cd proc
 ctdproc process config.yaml
 ```
 
-4. Check `proc/MIXSED2_001_24hz.cnv`: a Sea-Bird-style header, then P/T/T2/C/C2 and
-   `timeJ` (since `time_ref` is set) at 24 Hz. There is no salinity yet: `sal00`/`sal11`
-   appear once `celltm` or `slope_corr` has run.
+4. Check `proc/MIXSED2_001_24hz.cnv`: a Sea-Bird-style header, then P/T/T2/C/C2,
+   `timeJ` (since `time_ref` is set) and `timeS` at 24 Hz. There is no salinity yet:
+   `sal00`/`sal11` appear once `celltm` or `slope_corr` has run.
 
 Then add one correction step at a time, with coefficients from the finders below.
 
@@ -110,18 +110,22 @@ features:                 # only the uncommented steps run, in this order
 ```
 
 - `slope_corr` has to come after `celltm`.
-- Each `.cnv` has P/T/C, salinity once `celltm` or `slope_corr` has run, and `timeJ` when
-  `time_ref` is set.
+- Each `.cnv` has P/T/C, salinity once `celltm` or `slope_corr` has run, and two time
+  columns. `timeJ` is the day of the year (1.0 = Jan 1 00:00) on the clock that `time_ref`
+  names, and is written when `time_ref` is set. `timeS` is the seconds since the first scan
+  of the cast. A reader that accepts either column should say which one it prefers.
 - The 24 Hz file and the binned files share one header: the raw hex header (position, NMEA
   and System UTC times, ship, cruise, station, depth, serial numbers, instrument settings),
   the processing log, the sensor calibrations from the `.XMLCON`, and the position of the first
   scan with a GPS fix (`** Latitude: 65 13.7832 N`, `** Longitude: -24 39.5724 W`). `# start_time`
-  is the cast start on the clock that `time_ref` names.
+  is the cast start on the clock that `# time_ref` names. `# cast_start_system_upload`,
+  `# cast_start_nmea_utc` and `# cast_start_system_utc` give the start on each clock the hex
+  header records, since the clocks differ by a few seconds.
 - The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`,
-  `downMIXSED2_001_1dbar.cnv`, ...) in the same layout. `timeJ` is the mean time of the
-  scans in each bin and `nbin` their number. Bins of 1 s over the whole cast
-  (`bin_type: ["elapsed_time"]`, `bin_size: [1.0]`, `type_profile: ["BOTH"]`) give the 1 s
-  file that LADCP processing takes as CTD input.
+  `downMIXSED2_001_1dbar.cnv`, ...) in the same layout. `timeJ` and `timeS` are the mean
+  time and mean elapsed seconds of the scans in each bin, and `nbin` is their number. Bins
+  of 1 s over the whole cast (`bin_type: ["elapsed_time"]`, `bin_size: [1.0]`,
+  `type_profile: ["BOTH"]`) give the 1 s file that LADCP processing takes as CTD input.
 - `constants.convert_optional: 'yes'` (default `'no'`) also writes oxygen, chlorophyll,
   turbidity, pH, transmittance, fluorescence, PAR, SPAR and UVP6, under their Sea-Bird
   channel names where one exists (see Known gaps). It costs extra computation per cast.

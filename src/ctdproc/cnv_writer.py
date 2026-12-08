@@ -3,7 +3,9 @@ import datetime
 import numpy as np
 import pandas as pd
 
-from .utilities import extract_sensor_array_xml
+from .utilities import extract_header_times, extract_sensor_array_xml
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # Always written: P/T/C/salinity - caldip only needs these.
 SBE_NAMES = [
@@ -53,6 +55,19 @@ def format_position(value, hemispheres):
     degrees, rest = divmod(ten_thousandths, 60 * 10000)
     negative = value < 0 and ten_thousandths > 0
     return f"{'-' if negative else ''}{degrees} {rest / 10000:07.4f} {hemispheres[1] if negative else hemispheres[0]}"
+
+
+def format_clock(when):
+    """Write a time as 'Jul 09 2026 18:59:44', with the English month abbreviation
+    whatever the system language is.
+
+    INPUT:
+      when  =  time to write                                          [ datetime ]
+
+    OUTPUT:
+      the time text                                                       [ str ]
+    """
+    return f"{_MONTHS[when.month - 1]} {when.day:02d} {when.year} {when:%H:%M:%S}"
 
 
 def _start_position(data, bad_flag_value):
@@ -120,6 +135,10 @@ def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
     # of convert_optional.
     if 'timeJ' in data.columns:
         sbe_cols = sbe_cols + [('timeJ', 'timeJ', 'Julian Days', '')]
+    # elapsed seconds since the first scan of the cast: needs no clock, so it is
+    # written whether or not ref_time is set
+    if 'elapsed_time' in data.columns:
+        sbe_cols = sbe_cols + [('elapsed_time', 'timeS', 'Time, Elapsed', 'seconds')]
     # scans per bin, present in binned files only
     if 'nbin' in data.columns:
         sbe_cols = sbe_cols + [('nbin', 'nbin', 'number of scans per bin', '')]
@@ -140,7 +159,7 @@ def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
     if ref_time is not None:
         for line in head:
             if ref_time in line:
-                start_time = line.split('=')[1].strip()
+                start_time = " ".join(line.split('=')[1].split())
                 break
 
     # Round once, reuse for both the # span header lines and the data block
@@ -164,6 +183,13 @@ def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
         sbe_header.append(f"** Latitude: {format_position(lat, 'NS')}\n")
     if lon is not None:
         sbe_header.append(f"** Longitude: {format_position(lon, 'EW')}\n")
+    # Which clock start_time and timeJ come from, and the start time of every clock
+    # the hex header records. These lines must not begin with '# start_time': some
+    # readers take the last such line as the start time.
+    if ref_time is not None:
+        sbe_header.append(f"# time_ref = {ref_time}\n")
+    for name, when in extract_header_times(head).items():
+        sbe_header.append(f"# cast_start_{name} = {format_clock(when)}\n")
     sbe_header.append(f"# bad_flag = {bad_flag_value:.3e}\n")
     # Real calibration info (serial numbers, calibration dates, coefficients)
     # straight from the .XMLCON, same as real Sea-Bird software embeds a
