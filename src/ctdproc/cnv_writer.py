@@ -14,10 +14,8 @@ SBE_NAMES = [
     ('temperature2', 't190C', 'Temperature, 2', 'ITS-90, deg C'),
     ('conductivity', 'c0S/m', 'Conductivity', 'S/m'),
     ('conductivity2', 'c1S/m', 'Conductivity, 2', 'S/m'),
-    # salinity/salinity2: recomputed from the final corrected conductivity
-    # by apply_slope_correction (pipeline.py) - only true because slope_corr
-    # is the last conductivity-touching step in every real config; if that
-    # ever changes, this would need recomputing here instead.
+    # salinity and salinity2 come from apply_salinity (pipeline.py), which computes
+    # them from the final conductivity, temperature and pressure
     ('salinity', 'sal00', 'Salinity, Practical', 'PSU'),
     ('salinity2', 'sal11', 'Salinity, Practical, 2', 'PSU'),
 ]
