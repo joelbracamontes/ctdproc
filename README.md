@@ -119,7 +119,9 @@ features:                 # only the uncommented steps run, in this order
 - The 24 Hz file and the binned files start with the same description of the cast: the raw hex
   header (NMEA position, NMEA and System UTC times, ship, cruise, station, depth, sensor serial
   numbers, instrument settings) and a log of the processing steps that were applied. A binned file
-  adds a `* binsize` line. The `# start_time` line holds the time that `time_ref` names. Every
+  adds a `* binsize` line. Two further lines give the position of the first scan that has a GPS fix,
+  for example `** Latitude: 65 13.7832 N` and `** Longitude: -24 39.5724 W`: degrees with their sign,
+  minutes, and the hemisphere letter. They are left out when no scan has a position. The `# start_time` line holds the time that `time_ref` names. Every
   header line starts with `*` or `#`, and there is one `# start_time`, `# nvalues` and `# interval`
   line, because Sea-Bird style readers rely on that.
 - The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`, `downMIXSED2_001_1dbar.cnv`, ...)

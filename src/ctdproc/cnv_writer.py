@@ -1,5 +1,6 @@
 import datetime
 
+import numpy as np
 import pandas as pd
 
 from .utilities import extract_sensor_array_xml
@@ -32,6 +33,63 @@ OPTIONAL_SBE_NAMES = {
 }
 
 
+def format_position(value, hemispheres):
+    """Write a latitude or longitude as 'degrees minutes letter', e.g. '-33 30.0000 S'.
+
+    The degrees carry the sign, so a reader that takes the first two numbers as
+    degrees and minutes can recover the hemisphere from them. The letter states it
+    outright, including for positions less than one degree from the equator or the
+    prime meridian, where the sign of a zero degree is easy to lose. The minutes are
+    rounded to 0.0001 and carried into the degrees when they round up to 60.
+
+    INPUT:
+      value        =  position in decimal degrees                              [ float ]
+      hemispheres  =  letters for positive and negative values, 'NS' or 'EW'     [ str ]
+
+    OUTPUT:
+      the position text                                                          [ str ]
+    """
+    ten_thousandths = round(abs(value) * 60 * 10000)
+    degrees, rest = divmod(ten_thousandths, 60 * 10000)
+    negative = value < 0 and ten_thousandths > 0
+    return f"{'-' if negative else ''}{degrees} {rest / 10000:07.4f} {hemispheres[1] if negative else hemispheres[0]}"
+
+
+def _start_position(data, bad_flag_value):
+    """Latitude and longitude of the first scan that has a real position.
+
+    A position is real when it is finite, within the valid range, not the bad-flag
+    value, and not a latitude and longitude of exactly 0 and 0, which a GPS without
+    a fix reports. A coordinate whose column is missing is returned as None, and so
+    are both when no scan has a real position.
+
+    INPUT:
+      data            =  cast data, with 'latitude' and 'longitude' columns if known   [ DataFrame ]
+      bad_flag_value  =  sentinel for flagged scans                                       [ float ]
+
+    OUTPUT:
+      (latitude, longitude) in decimal degrees                                  [ tuple of float or None ]
+    """
+    limits = {"latitude": 90.0, "longitude": 180.0}
+    columns = {
+        name: pd.to_numeric(data[name], errors="coerce").to_numpy(dtype=float)
+        for name in limits
+        if name in data.columns
+    }
+    if not columns:
+        return None, None
+    real = np.ones(len(data), dtype=bool)
+    for name, values in columns.items():
+        real &= np.isfinite(values) & (np.abs(values) <= limits[name])
+        real &= ~np.isclose(values, bad_flag_value, rtol=1e-3, atol=0)
+    if len(columns) == 2:
+        real &= ~((columns["latitude"] == 0) & (columns["longitude"] == 0))
+    if not real.any():
+        return None, None
+    first = np.flatnonzero(real)[0]
+    return tuple(float(columns[name][first]) if name in columns else None for name in limits)
+
+
 def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
               bad_flag_value, decimales, ctdproc_version, convert_optional,
               comment_lines=()):
@@ -40,7 +98,8 @@ def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
 
     INPUT:
       path             =  output file                                    [ str or Path ]
-      data             =  cast data, without the 'flag' column            [ DataFrame ]
+      data             =  cast data, without the 'flag' column; its 'latitude' and
+                          'longitude' columns give the position in the header   [ DataFrame ]
       head             =  header lines from extract_head_hex               [ list[str] ]
       ref_time         =  header field naming the cast start time, or None   [ str or None ]
       xmlcon_file      =  .XMLCON the sensor array is copied from             [ str or Path ]
@@ -100,11 +159,11 @@ def write_cnv(path, data, head, ref_time, xmlcon_file, hex_file, interval,
         sbe_header.append(f"# span {idx} = {col_min}, {col_max}\n")
     sbe_header.append(f"# interval = {interval}\n")
     sbe_header.append(f"# start_time = {start_time}\n")
-    if 'latitude' in data.columns and pd.notna(data['latitude'].iloc[0]):
-        lat = float(data['latitude'].iloc[0])
-        lat_deg = int(lat)
-        lat_min = abs(lat - lat_deg) * 60.0
-        sbe_header.append(f"** Latitude: {lat_deg} {lat_min:.4f}\n")
+    lat, lon = _start_position(data, bad_flag_value)
+    if lat is not None:
+        sbe_header.append(f"** Latitude: {format_position(lat, 'NS')}\n")
+    if lon is not None:
+        sbe_header.append(f"** Longitude: {format_position(lon, 'EW')}\n")
     sbe_header.append(f"# bad_flag = {bad_flag_value:.3e}\n")
     # Real calibration info (serial numbers, calibration dates, coefficients)
     # straight from the .XMLCON, same as real Sea-Bird software embeds a
