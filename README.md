@@ -5,10 +5,10 @@
 
 Processes raw Sea-Bird SBE 911plus CTD (Conductivity-Temperature-Depth) data:
 `.hex` (raw cast) + `.XMLCON` (sensor config) in, calibration-corrected `.cnv`
-out. Works on any cruise's hex/XMLCON pair (sensor setup is detected from the
-XMLCON itself) - `name:`/`ind:` in the config just pick the cast. Output feeds
-into [`caldip`](../caldip), which compares the CTD against a reference
-instrument lowered alongside it (a "calibration dip").
+out. The sensor setup is detected from the XMLCON, so it works on any cruise;
+`name:`/`ind:` in the config pick the cast. The output feeds into
+[`caldip`](../caldip), which compares the CTD against a reference instrument
+lowered alongside it (a "calibration dip").
 
 ---
 
@@ -36,13 +36,12 @@ pip install -r requirements.txt && pip install -e .
 # (environment.yml already runs both pip steps above)
 ```
 
-Then run `pytest tests/`, just to check it actually works.
+Run `pytest tests/` to check the install.
 
 This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope` subcommands,
 each taking a config path; `--data-dir`/`--output-dir` override the config's own
-`constants.data_dir`/`output_dir`). `ctdproc --help` lists them all.
-
-Two equivalent ways to run anything here - pick whichever you prefer:
+`constants.data_dir`/`output_dir`). `ctdproc --help` lists them all. Each command
+can also be run as a module:
 
 ```bash
 ctdproc process config.yaml           ==  python -m ctdproc config.yaml
@@ -78,13 +77,11 @@ cd proc
 ctdproc process config.yaml
 ```
 
-4. Check `proc/MIXSED2_001_24hz.cnv`: Sea-Bird-style header (the raw hex header with
-   position and times, the processing log, the sensor calibrations), then P/T/T2/C/C2
-   (+ `timeJ`, since `time_ref` is set above) at 24 Hz. No `sal00`/`sal11`
-   (salinity) yet - salinity needs `celltm` or `slope_corr` to have run first.
+4. Check `proc/MIXSED2_001_24hz.cnv`: a Sea-Bird-style header, then P/T/T2/C/C2 and
+   `timeJ` (since `time_ref` is set) at 24 Hz. There is no salinity yet: `sal00`/`sal11`
+   appear once `celltm` or `slope_corr` has run.
 
-From here, add one correction step at a time. Each one needs real fitted
-coefficients from one of the three finders below, not a guessed number.
+Then add one correction step at a time, with coefficients from the finders below.
 
 ---
 
@@ -113,28 +110,21 @@ features:                 # only the uncommented steps run, in this order
 ```
 
 - `slope_corr` has to come after `celltm`.
-- `.cnv` output carries P/T/C/salinity by default, plus `timeJ` whenever
-  `time_ref` is set (always - not gated by `convert_optional` below, since
-  it's core timing info, not an optional sensor).
-- The 24 Hz file and the binned files start with the same description of the cast: the raw hex
-  header (NMEA position, NMEA and System UTC times, ship, cruise, station, depth, sensor serial
-  numbers, instrument settings) and a log of the processing steps that were applied. A binned file
-  adds a `* binsize` line. Two further lines give the position of the first scan that has a GPS fix,
-  for example `** Latitude: 65 13.7832 N` and `** Longitude: -24 39.5724 W`: degrees with their sign,
-  minutes, and the hemisphere letter. They are left out when no scan has a position. The `# start_time` line holds the time that `time_ref` names. Every
-  header line starts with `*` or `#`, and there is one `# start_time`, `# nvalues` and `# interval`
-  line, because Sea-Bird style readers rely on that.
-- The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`, `downMIXSED2_001_1dbar.cnv`, ...)
-  in the same Sea-Bird style as the 24 Hz file: `# name` header, `*END*`, whitespace-separated
-  columns. `timeJ` is the mean time of the scans in each bin and `nbin` the number of scans
-  averaged. With `bin_type: ["elapsed_time"]`, `bin_size: [1.0]`, `type_profile: ["BOTH"]` the
-  1 s file can be used as the CTD input of an LADCP processing.
-- `constants.convert_optional: 'yes'` (default `'no'`) also computes and
-  writes oxygen/chlorophyll/turbidity/ph/transmittance/fluorescence/par/spar/
-  uvp6, each under its real Sea-Bird channel name/units where one exists
-  (`fluorescence`/`uvp6` fall back to their raw column name - see Known
-  gaps). Leave it `'no'` if you don't need them: it's extra computation per
-  cast.
+- Each `.cnv` has P/T/C, salinity once `celltm` or `slope_corr` has run, and `timeJ` when
+  `time_ref` is set.
+- The 24 Hz file and the binned files share one header: the raw hex header (position, NMEA
+  and System UTC times, ship, cruise, station, depth, serial numbers, instrument settings),
+  the processing log, the sensor calibrations from the `.XMLCON`, and the position of the first
+  scan with a GPS fix (`** Latitude: 65 13.7832 N`, `** Longitude: -24 39.5724 W`). `# start_time`
+  is the cast start on the clock that `time_ref` names.
+- The `bin` step writes one file per bin setting (`MIXSED2_001_1sec.cnv`,
+  `downMIXSED2_001_1dbar.cnv`, ...) in the same layout. `timeJ` is the mean time of the
+  scans in each bin and `nbin` their number. Bins of 1 s over the whole cast
+  (`bin_type: ["elapsed_time"]`, `bin_size: [1.0]`, `type_profile: ["BOTH"]`) give the 1 s
+  file that LADCP processing takes as CTD input.
+- `constants.convert_optional: 'yes'` (default `'no'`) also writes oxygen, chlorophyll,
+  turbidity, pH, transmittance, fluorescence, PAR, SPAR and UVP6, under their Sea-Bird
+  channel names where one exists (see Known gaps). It costs extra computation per cast.
 
 ---
 
@@ -171,19 +161,16 @@ MIXSED2_045,9.0,34.7166
 
 ## Known gaps
 
-- `fluorescence` and `uvp6` (the two `convert_optional: 'yes'` columns with no
-  fixed real Sea-Bird channel name) write under their own raw column name
-  instead.
-- Underwater PAR and UVP6 use ctdproc's own equations (Sea-Bird Application
-  Note 11LICOR, and Sea-Bird's "User Polynomial" convention, respectively) -
-  not seabirdscientific, which has no match for either.
-- `ctdalign_finder` only resolves lag in whole multiples of the sample interval
-  (e.g. ~0.042 s at 24 Hz) - nothing in between.
-- `cellTM_finder`'s search grid (α 0.01–0.09, τ 1–16) is fixed, same for
-  every cast and sensor, not something you can set per campaign.
-- `slopecorrection_finder`'s and `cellTM_finder`'s outlier-detection routines need improvement.
-- The vendored `seabirdscientific/` has one local patch: latin-1 decoding
-  in `instrument_data.py`. If your cruise's metadata (ship name, PI, etc.)
-  is plain ASCII, you can `pip install seabirdscientific` straight over it
-  with no issue.
+- `fluorescence` and `uvp6` have no fixed Sea-Bird channel name, so they are written
+  under their own column name.
+- Underwater PAR and UVP6 use ctdproc's own equations (Sea-Bird Application Note
+  11LICOR, and Sea-Bird's "User Polynomial" convention), because `seabirdscientific`
+  has no match for either.
+- `ctdalign_finder` resolves the lag only in whole multiples of the sample interval
+  (about 0.042 s at 24 Hz).
+- `cellTM_finder`'s search grid (α 0.01–0.09, τ 1–16) is fixed and cannot be set per
+  campaign.
+- The vendored `seabirdscientific/` has one local patch, latin-1 decoding in
+  `instrument_data.py`. If your cruise metadata (ship name, PI, etc.) is plain ASCII,
+  you can `pip install seabirdscientific` over it.
 
