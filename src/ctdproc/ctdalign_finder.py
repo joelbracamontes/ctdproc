@@ -80,7 +80,7 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
         raw_data = load_raw_data(data_dir / (base+'.hex'))
         core = {'pressure', 'temperature', 'conductivity', 'temperature2', 'conductivity2'}
         wanted = set(oxygen_as_voltage(step.get("variable_lead", []))) | set(oxygen_as_voltage(step.get("variable_lag", [])))
-        data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=not wanted <= core)
+        data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=not wanted <= core, convert_oxygen=False)
 
         for feat in steps_with_oxygen_voltage(config.get('features')):
             func_name = feat.get('name')
