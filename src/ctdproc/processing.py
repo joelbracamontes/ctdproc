@@ -18,6 +18,7 @@ STEP_DESCRIPTIONS = {
     "low_filter": "low-pass filter to smooth high-frequency noise",
     "celltm": "conductivity cell thermal-mass correction + recomputed salinity",
     "slope_corr": "scale conductivity by a fitted slope (gain) + recomputed salinity",
+    "cond_polyfit": "add a fitted offset, pressure and gain term to conductivity (from ctdcalfit_finder)",
     "loop_edit": "flag scans affected by ship-roll-induced pressure reversals/slowdowns",
     "bin": "bin-average the cast by elapsed_time/scans/pressure",
 }
@@ -49,6 +50,25 @@ def validate_features(features, valid_names):
         raise ValueError(
             f"config error: unknown features step name(s) {bad_names}. "
             f"Valid options here are:\n{options}"
+        )
+
+
+def check_one_conductivity_correction(features):
+    """Refuse a features list that applies both slope_corr and cond_polyfit.
+
+    Both correct the same conductivity, so applying them together would count the gain twice.
+
+    INPUT:
+      features  =  step dicts, each with a 'name' key              [ list ]
+
+    OUTPUT:
+      raises ValueError when both steps are present, otherwise None
+    """
+    names = {step.get("name") for step in (features or [])}
+    if {"slope_corr", "cond_polyfit"} <= names:
+        raise ValueError(
+            "config error: 'slope_corr' and 'cond_polyfit' both correct the conductivity; "
+            "use one of them"
         )
 
 

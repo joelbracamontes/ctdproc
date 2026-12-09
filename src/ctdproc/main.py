@@ -40,6 +40,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         alp_tau,
         find_opt_alp_tat,
         validate_features,
+        check_one_conductivity_correction,
     )
     from .utilities import extract_head_hex, add_timestamp
     from .pipeline import (
@@ -51,6 +52,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
     apply_bin,
     apply_salinity,
     apply_slope_correction,
+    apply_cond_polyfit,
     )
     from .netcdf import cast_to_dataset, write_cast_netcdf
     from .cnv_writer import write_cnv
@@ -126,8 +128,9 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
 
     validate_features(
         config.get('features'),
-        ['align', 'low_filter', 'wild_edit', 'celltm', 'slope_corr', 'loop_edit', 'bin'],
+        ['align', 'low_filter', 'wild_edit', 'celltm', 'slope_corr', 'cond_polyfit', 'loop_edit', 'bin'],
     )
+    check_one_conductivity_correction(config.get('features'))
 
     if config['constants'].get('sind'):
         j_list = config['constants']['sind']
@@ -179,7 +182,11 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
             elif func_name == 'slope_corr':
                 data, log = apply_slope_correction(data,step,BAD_FLAG_VALUE,)
                 text_process.extend(log)
-    
+
+            elif func_name == 'cond_polyfit':
+                data, log = apply_cond_polyfit(data,step,BAD_FLAG_VALUE,)
+                text_process.extend(log)
+
             elif func_name == 'loop_edit':
                 data, log = apply_loop_edit(data,step,sample_interval,BAD_FLAG_VALUE,)
                 text_process.extend(log)

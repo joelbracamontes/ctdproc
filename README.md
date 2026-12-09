@@ -106,11 +106,14 @@ features:                 # only the uncommented steps run, in this order
   # - name: "low_filter"   {variables, time_constant}
   # - name: "celltm"       {variables, amplitude, time_constant}  # from cellTM_finder
   # - name: "slope_corr"   {variables, slope}             # from slopecorrection_finder
+  # - name: "cond_polyfit" {variables, c0, cp1, cc1, ct1} # from ctdcalfit_finder, instead of slope_corr
   # - name: "loop_edit"    # NOT for caldip casts - flags bottle-stops as ship-roll noise
   # - name: "bin"          {bin_type, bin_size, type_profile}
 ```
 
-- `slope_corr` has to come after `celltm`.
+- `slope_corr` has to come after `celltm`. `cond_polyfit` takes the coefficients of one model
+  from `ctdcalfit_report.csv` (`cp1`, `cc1` and `ct1` are optional and count as zero), also
+  goes after `celltm`, and cannot be used together with `slope_corr`.
 - Each `.cnv` has P/T/C, practical salinity (`sal00`, `sal11`) and two time columns. The
   salinity is computed from the conductivity, temperature and pressure as written, whatever
   steps ran, so it always matches the conductivity in the file. `timeJ` is the day of the year (1.0 = Jan 1 00:00) on the clock that `time_ref`
