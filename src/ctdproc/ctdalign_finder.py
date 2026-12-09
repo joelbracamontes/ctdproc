@@ -76,7 +76,9 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
 
         base = config['constants']['name']+'_'+str(j).zfill(3)
         raw_data = load_raw_data(data_dir / (base+'.hex'))
-        data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=False)
+        core = {'pressure', 'temperature', 'conductivity', 'temperature2', 'conductivity2'}
+        wanted = set(step.get("variable_lead", [])) | set(step.get("variable_lag", []))
+        data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=not wanted <= core)
 
         for feat in config.get('features') or []:
             func_name = feat.get('name')
