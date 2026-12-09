@@ -40,7 +40,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         alp_tau,
         find_opt_alp_tat,
         validate_features,
-        check_derived_not_edited,
+        steps_with_oxygen_voltage,
     )
     from .utilities import extract_head_hex, add_timestamp
     from .pipeline import (
@@ -130,7 +130,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         config.get('features'),
         ['align', 'low_filter', 'wild_edit', 'celltm', 'slope_corr', 'loop_edit', 'bin'],
     )
-    check_derived_not_edited(config.get('features'))
+    features = steps_with_oxygen_voltage(config.get('features'))
 
     if config['constants'].get('sind'):
         j_list = config['constants']['sind']
@@ -159,7 +159,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         oxygen_coefs = load_xmlcon(data_dir / (base + '.xmlcon')) if convert_optional else None
         oxygen_current = False
 
-        for step in config.get('features') or []:
+        for step in features:
             func_name = step.get('name')
             print(func_name)
             if func_name != 'bin':

@@ -26,7 +26,7 @@ from ctdproc.pipeline import (
     apply_salinity,
     apply_slope_correction,
 )
-from ctdproc.processing import check_derived_not_edited
+from ctdproc.processing import oxygen_as_voltage, steps_with_oxygen_voltage
 
 BAD = np.float64(-9.99e-29)
 DT = 1 / 24
@@ -122,12 +122,23 @@ def test_the_salinity_must_be_computed_first(converted):
         apply_oxygen(converted.drop(columns=["salinity"], errors="ignore").copy(), CALIBRATION, DT, BAD)
 
 
-def test_listing_oxygen_as_a_variable_is_refused():
-    with pytest.raises(ValueError, match="oxygen_voltage"):
-        check_derived_not_edited([{"name": "align", "variables": ["oxygen"], "offset": [1]}])
-    check_derived_not_edited([{"name": "align", "variables": ["oxygen_voltage"], "offset": [1]}])
-    check_derived_not_edited([{"name": "bin"}])
-    check_derived_not_edited(None)
+def test_oxygen_in_a_config_means_the_voltage_column():
+    assert oxygen_as_voltage(["temperature", "oxygen", "oxygen2"]) == [
+        "temperature",
+        "oxygen_voltage",
+        "oxygen_voltage2",
+    ]
+    assert oxygen_as_voltage(None) == []
+    features = [
+        {"name": "align", "variables": ["conductivity", "oxygen"], "offset": [0.1, 0.5]},
+        {"name": "bin"},
+    ]
+    steps = steps_with_oxygen_voltage(features)
+    assert steps[0]["variables"] == ["conductivity", "oxygen_voltage"]
+    assert steps[0]["offset"] == [0.1, 0.5]
+    assert steps[1] == {"name": "bin"}
+    assert features[0]["variables"] == ["conductivity", "oxygen"]
+    assert steps_with_oxygen_voltage(None) == []
 
 
 def test_a_full_run_writes_the_oxygen_of_the_corrected_conductivity(tmp_path):
@@ -204,19 +215,59 @@ def test_a_cast_without_a_second_oxygen_leaves_oxygen2_empty(converted):
     assert len(text) == 1
 
 
-def test_listing_the_second_oxygen_as_a_variable_is_refused():
-    with pytest.raises(ValueError, match="oxygen_voltage2"):
-        check_derived_not_edited([{"name": "low_filter", "variables": ["oxygen2"], "time_constant": [1]}])
+def test_aligning_oxygen_in_the_yaml_shifts_the_voltage_in_a_full_run(tmp_path):
+    from ctdproc.main import CTD_process
+
+    def run(name, features):
+        out = tmp_path / name
+        out.mkdir()
+        config = {
+            "constants": {
+                "sample_interval": "1/24",
+                "name": "MIXSED2",
+                "ind": [0, 0],
+                "convert": "yes",
+                "convert_optional": "yes",
+                "data_dir": RAW_DIR.resolve().as_posix(),
+                "output_dir": out.resolve().as_posix(),
+            },
+            "features": features,
+        }
+        path = out / "config.yaml"
+        path.write_text(yaml.safe_dump(config))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            CTD_process(str(path))
+        lines = (out / "MIXSED2_000_24hz.cnv").read_text(encoding="utf-8").splitlines()
+        end = lines.index("*END*")
+        names = [
+            line.split("=", 1)[1].split(":", 1)[0].strip()
+            for line in lines[:end]
+            if line.startswith("# name ")
+        ]
+        return pd.read_csv(
+            out / "MIXSED2_000_24hz.cnv", sep=r"\s+", header=None, names=names, skiprows=end + 1
+        )
+
+    plain = run("plain", [])
+    aligned = run("aligned", [{"name": "align", "variables": ["oxygen"], "offset": [0.5]}])
+    shifted = np.asarray(
+        proc.align_ctd(x=plain["sbeox0V"], offset=0.5, sample_interval=DT, flag_value=BAD)
+    )
+    good = shifted != BAD
+    np.testing.assert_allclose(aligned["sbeox0V"].to_numpy()[good], shifted[good], atol=1e-3, rtol=0)
+    assert np.abs(aligned["sbeox0V"] - plain["sbeox0V"]).max() > 1e-3
+    assert np.abs(aligned["sbeox0ML_L"] - plain["sbeox0ML_L"]).max() > 1e-3
 
 
-def test_the_align_finder_can_search_the_oxygen_voltage(tmp_path):
+def test_the_align_finder_can_search_the_oxygen(tmp_path):
     from ctdproc.ctdalign_finder import ctdalign_finder
 
     config = {
         "constants": {"sample_interval": "1/24", "name": "MIXSED2", "ind": [0, 0]},
         "alignment_settings": {
             "variable_lead": ["temperature"],
-            "variable_lag": ["oxygen_voltage"],
+            "variable_lag": ["oxygen"],
             "max_lag": [240],
             "pressure_upper": [5.0],
             "pressure_lower": [40.0],
@@ -228,9 +279,9 @@ def test_the_align_finder_can_search_the_oxygen_voltage(tmp_path):
         warnings.simplefilter("ignore")
         ctdalign_finder(path, data_dir=RAW_DIR, output_dir=tmp_path)
     report = (tmp_path / "alignment_report.csv").read_bytes().decode("utf-8").replace("\r", "")
-    assert "oxygen_voltage" in report
     from io import StringIO
 
     per_cast = pd.read_csv(StringIO(report.split("\n\n")[0]), comment="#")
-    assert list(per_cast["variable_lag"]) == ["oxygen_voltage"]
+    assert list(per_cast["variable_lag"]) == ["oxygen"]
+    assert "oxygen_voltage" not in report
     assert np.isfinite(per_cast["lag_down_cast"].astype(float)).all()

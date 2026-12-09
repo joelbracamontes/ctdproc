@@ -133,13 +133,12 @@ features:                 # only the uncommented steps run, in this order
 - The oxygen is calculated at the end, after all the steps, from the oxygen voltage and from
   the temperature, pressure and salinity of the cast at that point. The salinity is handled the
   same way. So if you correct the conductivity or the temperature, the oxygen changes with it.
-  The voltage is a column of its own, `oxygen_voltage`, written to the `.cnv` as `sbeox0V`.
-  To align, filter or edit the oxygen, name `oxygen_voltage` under `variables` in that step.
-  Naming `oxygen` gives an error, because the oxygen column is calculated again from the
-  voltage at the end and the edit would be lost.
-- A second SBE 43 in the `.XMLCON` gives `oxygen2` and `oxygen_voltage2`, named like
-  `temperature2` and `conductivity2`. `oxygen` uses `temperature` and `salinity`, and `oxygen2`
-  uses `temperature2` and `salinity2`.
+  To align, filter or edit the oxygen, name `oxygen` under `variables` in that step, as you
+  would `temperature`. The step is applied to the oxygen voltage, which is also written to
+  the `.cnv` as `sbeox0V`, and the oxygen is then calculated from the changed voltage.
+- A second SBE 43 in the `.XMLCON` is called `oxygen2`, like `temperature2` and
+  `conductivity2`. `oxygen` uses `temperature` and `salinity`, and `oxygen2` uses
+  `temperature2` and `salinity2`.
 
 ---
 
@@ -150,7 +149,7 @@ Each one fits the coefficients for one `features:` step above. Run from
 
 | Finder | Fits | Config key | Run | Output |
 |---|---|---|---|---|
-| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first. `variable_lead` and `variable_lag` take any column, including `oxygen_voltage` |
+| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first. `variable_lead` and `variable_lag` take any column, including `oxygen` |
 | `cellTM_finder` | thermal-mass α/τ | `celltm_settings` | `ctdproc celltm config_celltm.yaml` | `alpha_tau_report.csv` + contour plots. Check `edge_pinned` first - if a fit landed right on the search grid's edge (α 0.01–0.09, τ 1–16), the real optimum is outside it |
 | `slopecorrection_finder` | conductivity slope | `slope_settings` | `ctdproc slope config_slopecorr.yaml` | `slope_report.csv` + ratio plots. Iterative 3σ outlier rejection |
 
