@@ -40,6 +40,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         alp_tau,
         find_opt_alp_tat,
         validate_features,
+        check_derived_not_edited,
     )
     from .utilities import extract_head_hex, add_timestamp
     from .pipeline import (
@@ -50,6 +51,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
     apply_loop_edit,
     apply_bin,
     apply_salinity,
+    apply_oxygen,
     apply_slope_correction,
     )
     from .netcdf import cast_to_dataset, write_cast_netcdf
@@ -128,6 +130,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         config.get('features'),
         ['align', 'low_filter', 'wild_edit', 'celltm', 'slope_corr', 'loop_edit', 'bin'],
     )
+    check_derived_not_edited(config.get('features'))
 
     if config['constants'].get('sind'):
         j_list = config['constants']['sind']
@@ -153,10 +156,14 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         text_content.append("* \n")
         text_process=[]
         salinity_logged = False
+        oxygen_coefs = load_xmlcon(data_dir / (base + '.xmlcon')) if convert_optional else None
+        oxygen_current = False
 
         for step in config.get('features') or []:
             func_name = step.get('name')
             print(func_name)
+            if func_name != 'bin':
+                oxygen_current = False
 
             if func_name == 'align':
                 
@@ -188,6 +195,9 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
                 data, log = apply_salinity(data, BAD_FLAG_VALUE)
                 text_process.extend(log)
                 salinity_logged = True
+                data, log = apply_oxygen(data, oxygen_coefs, sample_interval, BAD_FLAG_VALUE)
+                text_process.extend(log)
+                oxygen_current = True
                 ref_time = config.get('constants', {}).get('time_ref')
                 if ref_time is not None:
                     # absolute time per scan, so each bin gets its mean time
@@ -243,6 +253,10 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
             data, log = apply_salinity(data, BAD_FLAG_VALUE)
             if not salinity_logged:
                 text_process.extend(log)
+            if not oxygen_current:
+                data, log = apply_oxygen(data, oxygen_coefs, sample_interval, BAD_FLAG_VALUE)
+                if not salinity_logged:
+                    text_process.extend(log)
             nominal_name = str(output_dir / (base + "_24hz.cnv"))
         
             ref_time = config.get('constants', {}).get('time_ref')
