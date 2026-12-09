@@ -130,13 +130,16 @@ features:                 # only the uncommented steps run, in this order
 - `constants.convert_optional: 'yes'` (default `'no'`) also writes oxygen, chlorophyll,
   turbidity, pH, transmittance, fluorescence, PAR, SPAR and UVP6, under their Sea-Bird
   channel names where one exists (see Known gaps). It costs extra computation per cast.
-- The SBE 43 oxygen is computed from the oxygen voltage (`oxygen_voltage`, written as `sbeox0V`)
-  and the temperature, pressure and salinity the cast has after the last step, in the same way
-  as the salinity, so a conductivity or temperature correction reaches it. To align, filter or
-  edit the oxygen, list `oxygen_voltage` under `variables` of that step. Listing `oxygen` is
-  refused, because that column is recomputed from the voltage. A second SBE 43 in the
-  `.XMLCON` gives `oxygen2` and `oxygen_voltage2`. The first oxygen uses the primary
-  temperature and salinity, the second uses the secondary ones.
+- The oxygen is calculated at the end, after all the steps, from the oxygen voltage and from
+  the temperature, pressure and salinity of the cast at that point. The salinity is handled the
+  same way. So if you correct the conductivity or the temperature, the oxygen changes with it.
+  The voltage is a column of its own, `oxygen_voltage`, written to the `.cnv` as `sbeox0V`.
+  To align, filter or edit the oxygen, name `oxygen_voltage` under `variables` in that step.
+  Naming `oxygen` gives an error, because the oxygen column is calculated again from the
+  voltage at the end and the edit would be lost.
+- A second SBE 43 in the `.XMLCON` gives `oxygen2` and `oxygen_voltage2`, named like
+  `temperature2` and `conductivity2`. `oxygen` uses `temperature` and `salinity`, and `oxygen2`
+  uses `temperature2` and `salinity2`.
 
 ---
 
