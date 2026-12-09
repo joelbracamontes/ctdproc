@@ -16,7 +16,7 @@ lowered alongside it (a "calibration dip").
 
 ```text
 ├── src/
-│   ├── ctdproc/                # main.py + the 3 finders below
+│   ├── ctdproc/                # main.py + the 4 finders below
 │   └── seabirdscientific/      # vendored Sea-Bird toolkit, v3.1.2
 ├── tests/                      # pytest regression suite
 ├── proc/                       # working directory: configs + pipeline output
@@ -38,7 +38,7 @@ pip install -r requirements.txt && pip install -e .
 
 Run `pytest tests/` to check the install.
 
-This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope` subcommands,
+This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope`/`ctdcalfit` subcommands,
 each taking a config path; `--data-dir`/`--output-dir` override the config's own
 `constants.data_dir`/`output_dir`). `ctdproc --help` lists them all. Each command
 can also be run as a module:
@@ -48,6 +48,7 @@ ctdproc process config.yaml           ==  python -m ctdproc config.yaml
 ctdproc align config_align.yaml       ==  python -m ctdproc.ctdalign_finder config_align.yaml
 ctdproc celltm config_celltm.yaml     ==  python -m ctdproc.cellTM_finder config_celltm.yaml
 ctdproc slope config_slopecorr.yaml   ==  python -m ctdproc.slopecorrection_finder config_slopecorr.yaml
+ctdproc ctdcalfit config_ctdcalfit.yaml  ==  python -m ctdproc.ctdcalfit_finder config_ctdcalfit.yaml
 ```
 
 ---
@@ -136,13 +137,14 @@ features:                 # only the uncommented steps run, in this order
 ## Diagnostic finders
 
 Each one fits the coefficients for one `features:` step above. Run from
-`proc/`, in this order: **align → celltm → slope**.
+`proc/`, in this order: **align → celltm → slope** (or **ctdcalfit** in place of slope).
 
 | Finder | Fits | Config key | Run | Output |
 |---|---|---|---|---|
 | `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first |
 | `cellTM_finder` | thermal-mass α/τ | `celltm_settings` | `ctdproc celltm config_celltm.yaml` | `alpha_tau_report.csv` + contour plots. Check `edge_pinned` first - if a fit landed right on the search grid's edge (α 0.01–0.09, τ 1–16), the real optimum is outside it |
 | `slopecorrection_finder` | conductivity slope | `slope_settings` | `ctdproc slope config_slopecorr.yaml` | `slope_report.csv` + ratio plots. Iterative 3σ outlier rejection |
+| `ctdcalfit_finder` | conductivity gain, offset and pressure term | `ctdcalfit_settings` | `ctdproc ctdcalfit config_ctdcalfit.yaml` | `ctdcalfit_report.csv` + residual-vs-pressure plots. One row per model and sensor pair, one row per bottle with its flag |
 
 Example `slope_settings`:
 ```yaml
@@ -161,6 +163,30 @@ Station,No_bottle,Sal_avg
 MIXSED2_044,6.0,34.7119
 MIXSED2_045,9.0,34.7166
 ```
+
+`ctdcalfit_finder` reads the same bottle file and the same four settings per sensor pair, under
+`ctdcalfit_settings`. Instead of one gain it fits a ladder of nested models to the bottle minus
+CTD conductivity, all on the same bottles: `gain`, `offset`, `offset_P`, `gain_offset` and
+`gain_offset_P` (and `gain_offset_P_T` with `include_temperature: true`). The coefficients are in
+S/m and the correction is `C_corrected = C + c0 + cp1*P + cc1*C + ct1*T`; for the `gain` model the
+slope is `1 + cc1`, the same number `slopecorrection_finder` reports. Each row has the standard
+errors, the rms before and after, and F-test p-values against no correction and against the gain
+alone. Check `vif_warning` first: with temperature in the model, temperature and conductivity are
+so correlated within a cruise that the coefficients are not separately determined. The per-bottle
+flag is 2 (good), 3 (residual above a limit that depends on depth, 0.0002 S/m below 2000 dbar up
+to 0.002 S/m above 500 dbar), 4 (outlier) or 9 (missing). Optional keys: `fit_pressure_range`
+(`[1000, 6000]` fits only bottles in that range, all bottles are still judged), `outlier_rule`
+(`sigma_clip`, the default, or `two_pass`), `outlier_sigma` (3.0), `outlier_model` (the model that
+judges `sigma_clip`, default `gain`).
+
+---
+
+## Credits
+
+The conductivity fit in `ctdcalfit_finder` follows the method of
+[ctdcal](https://github.com/SIO-ODF/ctdcal) (Gum, Barna, Kovatch, Mau, Smith and the SIO-ODF
+working group, BSD 3-clause). The code here is an independent re-implementation, not affiliated
+with or endorsed by its authors. Their licence is in `THIRD_PARTY_NOTICES.md`.
 
 ---
 
