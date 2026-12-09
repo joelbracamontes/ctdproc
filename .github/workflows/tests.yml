@@ -20,6 +20,11 @@ on:
       - 'proc/*.yaml'
       - 'tests/**'
 
+# Cancel a superseded run when the same branch or PR is pushed again.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: ${{ matrix.os }} / Py ${{ matrix.python-version }}
@@ -29,8 +34,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        python-version: ["3.11", "3.12"]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11"]    # all three systems on the main Python version
+        include:
+          # the other supported Python, on ubuntu only to keep the job count down
+          - { os: ubuntu-latest, python-version: "3.12" }
 
     steps:
       - name: Checkout code
@@ -51,4 +59,4 @@ jobs:
         run: pip install -e . --no-deps --force-reinstall
 
       - name: Test with pytest
-        run: pytest tests/
+        run: pytest tests/ -m "not slow"

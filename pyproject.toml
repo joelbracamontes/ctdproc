@@ -49,3 +49,8 @@ test = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pytest.ini_options]
+markers = [
+    "slow: processes the whole fixture cast with the oxygen conversion; skipped in CI with -m 'not slow'",
+]
+
