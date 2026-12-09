@@ -174,21 +174,23 @@ MIXSED2_044,6.0,34.7119
 MIXSED2_045,9.0,34.7166
 ```
 
-`ctdcalfit_finder` reads the same bottle file and the same four settings per sensor pair, under
-`ctdcalfit_settings`. Instead of one gain it fits a ladder of nested models to the bottle minus
-CTD conductivity, all on the same bottles: `gain`, `offset`, `offset_P`, `gain_offset` and
-`gain_offset_P` (and `gain_offset_P_T` with `include_temperature: true`). The coefficients are in
-S/m and the correction is `C_corrected = C + c0 + cp1*P + cc1*C + ct1*T`; for the `gain` model the
-slope is `1 + cc1`, the same number `slopecorrection_finder` reports. Each row has the
-coefficients and the rms of the bottle minus CTD conductivity before and after the correction, so
-you can see how much each added term lowers it. Within one cruise temperature and conductivity are
-strongly correlated, so with `include_temperature` the temperature coefficient is not reliably
-separated from the gain. The per-bottle rows give the residual
-before and after each model, and say whether the bottle was used or rejected as an outlier.
-Optional keys: `fit_pressure_range`
-(`[1000, 6000]` fits only bottles in that range, all bottles still get a residual), `outlier_rule`
-(`sigma_clip`, the default, or `two_pass`), `outlier_sigma` (3.0), `outlier_model` (the model that
-judges `sigma_clip`, default `gain`).
+`ctdcalfit_finder` reads the same bottle file and the same four settings as the slope finder,
+under `ctdcalfit_settings`. It tries several corrections of the conductivity and shows how much
+each one helps. The simplest is a gain, which is the slope the slope finder reports. The others
+add an offset and a term that grows with pressure: `gain`, `offset`, `offset_P`, `gain_offset`
+and `gain_offset_P`. For each one the report gives the coefficients and the rms of bottle minus
+CTD conductivity before and after the correction. Choose the model after which adding terms
+stops lowering the rms much, and put its coefficients into a `cond_polyfit` step. The correction
+is `C + c0 + cp1*P + cc1*C + ct1*T`, in S/m. Bottles far from the fit are left out, and the
+report says which.
+
+`include_temperature: true` adds a model with a temperature term. Within one cruise temperature
+and conductivity change together, so that coefficient is not reliable.
+
+Optional keys: `fit_pressure_range` (for example `[1000, 6000]`, fit only the bottles in that
+range, all bottles still get a residual), `outlier_rule` (`sigma_clip` or `two_pass`),
+`outlier_sigma` (default 3.0) and `outlier_model` (the model used to judge outliers, default
+`gain`).
 
 ---
 
