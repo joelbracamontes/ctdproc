@@ -156,7 +156,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         text_content.append("* \n")
         text_process=[]
         salinity_logged = False
-        oxygen_coefs = load_xmlcon(data_dir / (base + '.xmlcon')).oxygen_primary if convert_optional else None
+        oxygen_coefs = load_xmlcon(data_dir / (base + '.xmlcon')) if convert_optional else None
         oxygen_current = False
 
         for step in config.get('features') or []:

@@ -239,6 +239,8 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
         turbidity = np.full(len(temperature), np.nan)
         oxygen = np.full(len(temperature), np.nan)
         oxygen_voltage = np.full(len(temperature), np.nan)
+        oxygen2 = np.full(len(temperature), np.nan)
+        oxygen_voltage2 = np.full(len(temperature), np.nan)
         ph = np.full(len(temperature), np.nan)
         transmittance = np.full(len(temperature), np.nan)
         fluorescence = np.full(len(temperature), np.nan)
@@ -309,6 +311,23 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
             oxygen = np.full(len(temperature), np.nan)
             oxygen_voltage = np.full(len(temperature), np.nan)
 
+        if coeffs.oxygen_secondary is not None and "oxygen_secondary" in channels:
+            oxygen2 = conv.convert_sbe43_oxygen(
+                voltage=raw_data[channels["oxygen_secondary"]],
+                temperature=temperature2,
+                pressure=pressure,
+                salinity=gsw.SP_from_C(C=conductivity2*10, t=temperature2, p=pressure),
+                coefs=coeffs.oxygen_secondary,
+                apply_tau_correction=True,
+                apply_hysteresis_correction=True,
+                window_size=1,
+                sample_interval=sample_interval
+            )
+            oxygen_voltage2 = raw_data[channels["oxygen_secondary"]]
+        else:
+            oxygen2 = np.full(len(temperature), np.nan)
+            oxygen_voltage2 = np.full(len(temperature), np.nan)
+
     flag = np.zeros(len(temperature))
     elapsed_time = (np.cumsum((np.ones(len(temperature))*sample_interval))-sample_interval).astype(float)
     data = pd.DataFrame(
@@ -323,6 +342,8 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
              "elapsed_time": elapsed_time,
              "oxygen": oxygen,
              "oxygen_voltage": oxygen_voltage,
+             "oxygen2": oxygen2,
+             "oxygen_voltage2": oxygen_voltage2,
              "chlorophyll": chlorophyll,
              "turbidity": turbidity,
              "ph": ph,

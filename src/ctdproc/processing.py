@@ -74,10 +74,11 @@ def check_step_lists(step_name, **lists):
 
 
 def check_derived_not_edited(features):
-    """Refuse a step that lists 'oxygen' as a variable.
+    """Refuse a step that lists 'oxygen' or 'oxygen2' as a variable.
 
-    The oxygen column is recomputed from 'oxygen_voltage' after the last step, so an
-    edit made to it would be lost. Align, filter or edit the voltage instead.
+    The oxygen columns are recomputed from 'oxygen_voltage' and 'oxygen_voltage2' after
+    the last step, so an edit made to them would be lost. Align, filter or edit the
+    voltage instead.
 
     INPUT:
       features  =  step dicts, each with a 'name' key and optionally 'variables'    [ list ]
@@ -86,12 +87,14 @@ def check_derived_not_edited(features):
       raises ValueError naming the step, otherwise None
     """
     for step in features or []:
-        if "oxygen" in (step.get("variables") or []):
-            raise ValueError(
-                f"config error in '{step.get('name')}' step: 'oxygen' is computed from "
-                f"'oxygen_voltage' after the last step, so a change to it would be lost. "
-                f"List 'oxygen_voltage' under variables instead."
-            )
+        for name in ("oxygen", "oxygen2"):
+            if name in (step.get("variables") or []):
+                voltage = name.replace("oxygen", "oxygen_voltage")
+                raise ValueError(
+                    f"config error in '{step.get('name')}' step: '{name}' is computed from "
+                    f"'{voltage}' after the last step, so a change to it would be lost. "
+                    f"List '{voltage}' under variables instead."
+                )
 
 
 def filt_interp(
