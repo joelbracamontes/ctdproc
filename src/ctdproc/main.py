@@ -147,7 +147,7 @@ def CTD_process(yaml_file, data_dir=None, output_dir=None):
         
         base = config['constants']['name'] + '_' + str(j).zfill(3)
         raw_data = load_raw_data(data_dir / (base + '.hex'))
-        data = convert_data(raw_data, data_dir / (base + '.xmlcon'), sample_interval, convert_optional=convert_optional)
+        data = convert_data(raw_data, data_dir / (base + '.xmlcon'), sample_interval, convert_optional=convert_optional, convert_oxygen=False)
         head=[]
         head_coeff=[]
         head=extract_head_hex(data_dir / (base + '.hex'))

@@ -155,7 +155,7 @@ def load_raw_data(hex_file, xmlconfile=None):
 
 
 
-def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
+def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True,convert_oxygen=True):
     """Convert raw channel counts to physical units.
 
     INPUT:
@@ -165,6 +165,9 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
       convert_optional  =  also convert chlorophyll/turbidity/oxygen/ph/
                            transmittance/fluorescence/par/spar/uvp6
                            (skipped, filled with NaN, if False)       [ bool ]
+      convert_oxygen    =  also convert the oxygen from its voltage; if False
+                           the oxygen columns stay NaN and only the oxygen
+                           voltage is kept (apply_oxygen computes them later)  [ bool ]
 
     OUTPUT:
       pressure, temperature, conductivity, salinity, and optional
@@ -294,38 +297,41 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
         else:
             uvp6 = np.full(len(temperature), np.nan)
 
+        oxygen = np.full(len(temperature), np.nan)
+        oxygen2 = np.full(len(temperature), np.nan)
+
         if coeffs.oxygen_primary is not None and "oxygen_primary" in channels:
-            oxygen = conv.convert_sbe43_oxygen(
-                voltage=raw_data[channels["oxygen_primary"]],
-                temperature=temperature,
-                pressure=pressure,
-                salinity=salinity,
-                coefs=coeffs.oxygen_primary,
-                apply_tau_correction=True,
-                apply_hysteresis_correction=True,
-                window_size=1,
-                sample_interval=sample_interval
-            )
+            if convert_oxygen:
+                oxygen = conv.convert_sbe43_oxygen(
+                    voltage=raw_data[channels["oxygen_primary"]],
+                    temperature=temperature,
+                    pressure=pressure,
+                    salinity=salinity,
+                    coefs=coeffs.oxygen_primary,
+                    apply_tau_correction=True,
+                    apply_hysteresis_correction=True,
+                    window_size=1,
+                    sample_interval=sample_interval
+                )
             oxygen_voltage = raw_data[channels["oxygen_primary"]]
         else:
-            oxygen = np.full(len(temperature), np.nan)
             oxygen_voltage = np.full(len(temperature), np.nan)
 
         if coeffs.oxygen_secondary is not None and "oxygen_secondary" in channels:
-            oxygen2 = conv.convert_sbe43_oxygen(
-                voltage=raw_data[channels["oxygen_secondary"]],
-                temperature=temperature2,
-                pressure=pressure,
-                salinity=gsw.SP_from_C(C=conductivity2*10, t=temperature2, p=pressure),
-                coefs=coeffs.oxygen_secondary,
-                apply_tau_correction=True,
-                apply_hysteresis_correction=True,
-                window_size=1,
-                sample_interval=sample_interval
-            )
+            if convert_oxygen:
+                oxygen2 = conv.convert_sbe43_oxygen(
+                    voltage=raw_data[channels["oxygen_secondary"]],
+                    temperature=temperature2,
+                    pressure=pressure,
+                    salinity=gsw.SP_from_C(C=conductivity2*10, t=temperature2, p=pressure),
+                    coefs=coeffs.oxygen_secondary,
+                    apply_tau_correction=True,
+                    apply_hysteresis_correction=True,
+                    window_size=1,
+                    sample_interval=sample_interval
+                )
             oxygen_voltage2 = raw_data[channels["oxygen_secondary"]]
         else:
-            oxygen2 = np.full(len(temperature), np.nan)
             oxygen_voltage2 = np.full(len(temperature), np.nan)
 
     flag = np.zeros(len(temperature))

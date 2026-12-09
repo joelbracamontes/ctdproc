@@ -143,7 +143,7 @@ def test_oxygen_in_a_config_means_the_voltage_column():
 
 
 @pytest.mark.slow
-def test_a_full_run_writes_the_oxygen_of_the_corrected_conductivity(tmp_path):
+def test_a_full_run_aligns_the_oxygen_and_writes_the_oxygen_of_the_corrected_conductivity(tmp_path):
     from ctdproc.main import CTD_process
 
     def run(name, features):
@@ -180,14 +180,39 @@ def test_a_full_run_writes_the_oxygen_of_the_corrected_conductivity(tmp_path):
         return data, lines[:end]
 
     plain, _ = run("plain", [])
-    fixed, header = run("fixed", [{"name": "slope_corr", "variables": ["conductivity"], "slope": [1.01]}])
+    fixed, header = run(
+        "fixed",
+        [
+            {"name": "align", "variables": ["oxygen"], "offset": [0.5]},
+            {"name": "slope_corr", "variables": ["conductivity"], "slope": [1.01]},
+        ],
+    )
 
     assert "sbeox0V" in plain.columns
-    assert any("oxygen from oxygen_voltage" in line for line in header)
+    assert sum("oxygen from oxygen_voltage" in line for line in header) == 1
+    shifted = np.asarray(
+        proc.align_ctd(x=plain["sbeox0V"], offset=0.5, sample_interval=DT, flag_value=BAD)
+    )
+    good = shifted != BAD
+    np.testing.assert_allclose(fixed["sbeox0V"].to_numpy()[good], shifted[good], atol=1e-3, rtol=0)
+    assert np.abs(fixed["sbeox0V"] - plain["sbeox0V"]).max() > 1e-3
     shift = (fixed["sbeox0ML_L"] - plain["sbeox0ML_L"]).abs().max()
     assert shift > 1e-3
     expected = _oxygen(fixed["sbeox0V"], fixed["t090C"], fixed[fixed.columns[0]], fixed["sal00"])
-    np.testing.assert_allclose(fixed["sbeox0ML_L"], expected, atol=2e-3, rtol=0)
+    kept = fixed["sbeox0V"].abs().to_numpy() > 1e-6
+    assert 0 < (~kept).sum() < 50
+    assert (fixed["sbeox0ML_L"].abs().to_numpy()[~kept] < 1e-6).all()
+    np.testing.assert_allclose(fixed["sbeox0ML_L"].to_numpy()[kept], expected[kept], atol=2e-3, rtol=0)
+
+
+def test_the_load_can_leave_the_oxygen_to_apply_oxygen(converted):
+    raw = load_raw_data(RAW_DIR / "MIXSED2_000_short.hex", xmlconfile=RAW_DIR / "MIXSED2_000.xmlcon")
+    lean = convert_data(raw, RAW_DIR / "MIXSED2_000.xmlcon", DT, convert_oxygen=False)
+    assert lean["oxygen"].isna().all() and lean["oxygen2"].isna().all()
+    np.testing.assert_array_equal(lean["oxygen_voltage"], converted["oxygen_voltage"])
+    data, _ = apply_salinity(lean, BAD)
+    out, _ = apply_oxygen(data, CALIBRATION, DT, BAD)
+    np.testing.assert_allclose(out["oxygen"], converted["oxygen"], rtol=1e-12, atol=0)
 
 
 def test_the_second_oxygen_uses_the_secondary_temperature_and_salinity(converted):
@@ -217,52 +242,6 @@ def test_a_cast_without_a_second_oxygen_leaves_oxygen2_empty(converted):
     assert len(text) == 1
 
 
-@pytest.mark.slow
-def test_aligning_oxygen_in_the_yaml_shifts_the_voltage_in_a_full_run(tmp_path):
-    from ctdproc.main import CTD_process
-
-    def run(name, features):
-        out = tmp_path / name
-        out.mkdir()
-        config = {
-            "constants": {
-                "sample_interval": "1/24",
-                "name": "MIXSED2",
-                "ind": [0, 0],
-                "convert": "yes",
-                "convert_optional": "yes",
-                "data_dir": RAW_DIR.resolve().as_posix(),
-                "output_dir": out.resolve().as_posix(),
-            },
-            "features": features,
-        }
-        path = out / "config.yaml"
-        path.write_text(yaml.safe_dump(config))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            CTD_process(str(path))
-        lines = (out / "MIXSED2_000_24hz.cnv").read_text(encoding="utf-8").splitlines()
-        end = lines.index("*END*")
-        names = [
-            line.split("=", 1)[1].split(":", 1)[0].strip()
-            for line in lines[:end]
-            if line.startswith("# name ")
-        ]
-        return pd.read_csv(
-            out / "MIXSED2_000_24hz.cnv", sep=r"\s+", header=None, names=names, skiprows=end + 1
-        )
-
-    plain = run("plain", [])
-    aligned = run("aligned", [{"name": "align", "variables": ["oxygen"], "offset": [0.5]}])
-    shifted = np.asarray(
-        proc.align_ctd(x=plain["sbeox0V"], offset=0.5, sample_interval=DT, flag_value=BAD)
-    )
-    good = shifted != BAD
-    np.testing.assert_allclose(aligned["sbeox0V"].to_numpy()[good], shifted[good], atol=1e-3, rtol=0)
-    assert np.abs(aligned["sbeox0V"] - plain["sbeox0V"]).max() > 1e-3
-    assert np.abs(aligned["sbeox0ML_L"] - plain["sbeox0ML_L"]).max() > 1e-3
-
-
 def test_the_align_finder_can_search_the_oxygen(tmp_path):
     from ctdproc.ctdalign_finder import ctdalign_finder
 
@@ -288,6 +267,45 @@ def test_the_align_finder_can_search_the_oxygen(tmp_path):
     assert list(per_cast["variable_lag"]) == ["oxygen"]
     assert "oxygen_voltage" not in report
     assert np.isfinite(per_cast["lag_down_cast"].astype(float)).all()
+
+
+@pytest.mark.parametrize("delay_scans", [12, 24, 48])
+def test_the_align_finder_recovers_a_known_oxygen_delay(tmp_path, monkeypatch, delay_scans):
+    import ctdproc.load as load_module
+    from ctdproc.ctdalign_finder import ctdalign_finder
+
+    original = load_module.convert_data
+
+    def with_delayed_oxygen(*args, **kwargs):
+        data = original(*args, **kwargs)
+        temperature = data["temperature"].to_numpy()
+        delayed = np.r_[np.full(delay_scans, temperature[0]), temperature[: len(temperature) - delay_scans]]
+        data["oxygen_voltage"] = 2.0 - 0.1 * delayed
+        return data
+
+    monkeypatch.setattr(load_module, "convert_data", with_delayed_oxygen)
+    config = {
+        "constants": {"sample_interval": "1/24", "name": "MIXSED2", "ind": [0, 0]},
+        "alignment_settings": {
+            "variable_lead": ["temperature"],
+            "variable_lag": ["oxygen"],
+            "max_lag": [240],
+            "pressure_upper": [5.0],
+            "pressure_lower": [40.0],
+        },
+    }
+    path = tmp_path / "config_align.yaml"
+    path.write_text(yaml.safe_dump(config))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ctdalign_finder(path, data_dir=RAW_DIR, output_dir=tmp_path)
+    report = (tmp_path / "alignment_report.csv").read_bytes().decode("utf-8").replace("\r", "")
+    from io import StringIO
+
+    per_cast = pd.read_csv(StringIO(report.split("\n\n")[0]), comment="#")
+    expected = delay_scans * DT
+    assert per_cast["lag_down_cast"].iloc[0] == pytest.approx(expected, abs=2 * DT)
+    assert per_cast["lag_up_cast"].iloc[0] == pytest.approx(expected, abs=2 * DT)
 
 
 def test_a_cond_polyfit_correction_reaches_the_oxygen(converted):
