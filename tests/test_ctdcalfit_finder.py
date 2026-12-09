@@ -96,24 +96,23 @@ def test_a_nested_model_never_fits_worse_than_the_one_inside_it(table):
     assert rms["gain_offset_P"] <= rms["gain"] + 1e-15
 
 
-def test_the_planted_bottle_is_an_outlier_and_outliers_are_flagged_4(table):
+def test_the_planted_bottle_is_an_outlier_and_is_not_used(table):
     bad = table.copy()
     bad.loc[10, "conductivity_bottle"] += 0.05
     summary, detail = fit_ladder(bad, read_settings({}))
     assert detail.loc[10, "outlier"]
     assert not detail.loc[10, "used"]
-    assert (detail.loc[detail["outlier"], "flag_gain"] == 4).all()
     assert (summary["n_outliers"] == int(detail["outlier"].sum())).all()
     assert (summary["n_used"] + summary["n_outliers"] == len(bad)).all()
 
 
-def test_pressure_range_leaves_other_bottles_unfitted_but_judged(table):
+def test_pressure_range_leaves_other_bottles_unfitted_but_still_corrected(table):
     settings = read_settings({**NO_CLIPPING, "fit_pressure_range": [20, 60]})
     summary, detail = fit_ladder(table, settings)
     inside = (table["pressure"] >= 20) & (table["pressure"] <= 60)
     assert summary["n_used"].iloc[0] == int(inside.sum())
     assert (detail["used"] == inside).all()
-    assert set(detail["flag_offset"][~inside]) <= {2, 3}
+    assert np.isfinite(detail["resid_offset"][~inside]).all()
 
 
 def test_temperature_model_is_added_on_request(table):
@@ -185,4 +184,5 @@ def test_finder_end_to_end_recovers_a_gain_built_into_the_bottle_salinity(cast_d
     assert summary.loc["gain", "n_used"] == 5
     detail = pd.read_csv(StringIO("# ===" + detail_part), comment="#")
     assert len(detail) == 5
-    assert (detail["flag_gain"] == 2).all()
+    assert not [c for c in detail.columns if c.startswith("flag")]
+    assert abs(detail["resid_gain"]).max() < 1e-5

@@ -14,7 +14,6 @@ from ctdproc.load import convert_data, load_raw_data
 from ctdproc.processing import slope_for_correction
 from ctdproc.residual_fit import (
     correction,
-    depth_band_flags,
     design_matrix,
     fit_model,
     fit_terms,
@@ -107,11 +106,3 @@ def test_two_pass_clip_drops_only_the_planted_outlier():
     y = np.linspace(-0.1, 0.1, 30)
     y[3] = -5.0
     assert list(np.flatnonzero(~two_pass_clip(y))) == [3]
-
-
-def test_depth_band_flags_use_the_limit_of_each_band():
-    # limits: > 2000 dbar 0.0002, 1000-2000 0.0005, 500-1000 0.001, <= 500 0.002 S/m
-    pressure = np.array([2500.0, 2500.0, 1500.0, 1500.0, 600.0, 600.0, 500.0, 100.0, 100.0, 100.0])
-    residual = np.array([0.00015, 0.00025, 0.00045, 0.00055, 0.0009, 0.0011, 0.0019, 0.0021, -0.0021, np.nan])
-    flags = depth_band_flags(residual, pressure)
-    assert list(flags) == [2, 3, 2, 3, 2, 3, 2, 3, 3, 9]

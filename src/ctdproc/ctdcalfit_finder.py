@@ -18,7 +18,6 @@ from .residual_fit import (
     COEF_NAMES,
     MODELS,
     correction,
-    depth_band_flags,
     design_matrix,
     fit_model,
     sigma_clip,
@@ -87,7 +86,7 @@ def fit_ladder(pairs, settings):
     OUTPUT:
       summary  =  one row per model: counts, coefficients, gain, rms before and after  [ DataFrame ]
       detail   =  one row per bottle: residual before, whether it was used or an
-                  outlier, and per model the residual after and the flag         [ DataFrame ]
+                  outlier, and per model the residual after                       [ DataFrame ]
     """
     p = pairs["pressure"].to_numpy(dtype=float)
     t = pairs["temperature"].to_numpy(dtype=float)
@@ -151,11 +150,7 @@ def fit_ladder(pairs, settings):
         }
     )
     for name in models:
-        left = y - correction(fits[name], p, c, t)
-        flags = depth_band_flags(left, p)
-        flags[outlier] = 4
-        detail["resid_" + name] = left
-        detail["flag_" + name] = flags
+        detail["resid_" + name] = y - correction(fits[name], p, c, t)
     return pd.DataFrame(rows), detail
 
 
@@ -173,14 +168,12 @@ def _plot_pair(detail, summary, temperature_sensor, conductivity_sensor, path):
     from matplotlib.ticker import MaxNLocator
 
     models = list(summary["model"])
-    panels = [("raw", "residual", None)] + [
-        (m, "resid_" + m, "flag_" + m) for m in models
-    ]
+    panels = [("raw", "residual")] + [(m, "resid_" + m) for m in models]
     columns = 4
     rows = int(np.ceil(len(panels) / columns))
     fig, axes = plt.subplots(rows, columns, figsize=(4 * columns, 4.2 * rows), sharey=True)
     axes = np.atleast_1d(axes).ravel()
-    for ax, (label, column, flag_column) in zip(axes, panels):
+    for ax, (label, column) in zip(axes, panels):
         scale = 10.0  # S/m to mS/cm
         used = detail["used"].to_numpy()
         outlier = detail["outlier"].to_numpy()
@@ -188,9 +181,6 @@ def _plot_pair(detail, summary, temperature_sensor, conductivity_sensor, path):
         x = detail[column].to_numpy() * scale
         press = detail["pressure"].to_numpy()
         ax.plot(x[used], press[used], ".", color="tab:blue", label="used")
-        if flag_column is not None:
-            questionable = used & (detail[flag_column].to_numpy() == 3)
-            ax.plot(x[questionable], press[questionable], "o", mfc="none", color="tab:orange", label="flag 3")
         if outlier.any():
             ax.plot(x[outlier], press[outlier], "x", color="tab:red", label="outlier")
         if other.any():
@@ -292,7 +282,7 @@ def ctdcalfit_finder(yaml_file, data_dir=None, output_dir=None):
     with open(output_dir / "ctdcalfit_report.csv", "w", encoding="utf-8", newline="") as f:
         f.write("# === FIT SUMMARY PER SENSOR PAIR AND MODEL (coefficients in S/m, C_corrected = C + c0 + cp1*P + cc1*C + ct1*T) ===\n")
         pd.concat(summaries, ignore_index=True).to_csv(f, index=False, lineterminator="\n")
-        f.write("\n# === DETAILED LOG PER STATION / BOTTLE / SENSOR PAIR (flags: 2 good, 3 questionable, 4 outlier, 9 missing) ===\n")
+        f.write("\n# === DETAILED LOG PER STATION / BOTTLE / SENSOR PAIR (outlier and used columns say which bottles were fitted) ===\n")
         pd.concat(details, ignore_index=True).to_csv(f, index=False, lineterminator="\n")
 
 

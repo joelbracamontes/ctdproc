@@ -32,11 +32,6 @@ MODELS = {
 #: Term -> coefficient name used in reports and in the cond_polyfit step.
 COEF_NAMES = {"1": "c0", "P": "cp1", "C": "cc1", "T": "ct1"}
 
-#: Largest absolute residual still counted as good, from the deepest band to the shallowest,
-#: in S/m (0.002, 0.005, 0.010 and 0.020 mS/cm), and the pressures [dbar] between the bands.
-BAND_THRESHOLDS = (0.0002, 0.0005, 0.001, 0.002)
-BAND_EDGES = (2000.0, 1000.0, 500.0)
-
 
 def design_matrix(terms, pressure, conductivity, temperature):
     """Build the design matrix of a model, one column per term.
@@ -137,36 +132,6 @@ def two_pass_clip(y, n_sigma_first=2.0, n_sigma_second=4.0):
     if len(rest) < 2:
         return np.ones(len(y), dtype=bool)
     return ~(np.abs(y - rest.mean()) > n_sigma_second * rest.std(ddof=1))
-
-
-def depth_band_flags(
-    residual, pressure, thresholds=BAND_THRESHOLDS, edges=BAND_EDGES
-):
-    """Flag each bottle 2 (good) or 3 (questionable) by a residual limit that depends on depth.
-
-    The limit is thresholds[0] below edges[0], thresholds[1] down to edges[1],
-    thresholds[2] down to edges[2], and thresholds[3] at or above edges[2]. A bottle with
-    a larger absolute residual is questionable. A bottle without a finite residual or
-    pressure is flagged 9.
-
-    INPUT:
-      residual    =  bottle minus corrected CTD conductivity              [ array, S/m ]
-      pressure    =  CTD pressure at each bottle                            [ array, dbar ]
-      thresholds  =  four limits, deep to shallow                            [ tuple, S/m ]
-      edges       =  three pressures, deep to shallow                         [ tuple, dbar ]
-
-    OUTPUT:
-      flag per bottle                                                          [ int array ]
-    """
-    residual = np.asarray(residual, dtype=float)
-    pressure = np.asarray(pressure, dtype=float)
-    limit = np.full(len(residual), thresholds[3])
-    limit[pressure > edges[2]] = thresholds[2]
-    limit[pressure > edges[1]] = thresholds[1]
-    limit[pressure > edges[0]] = thresholds[0]
-    flags = np.where(np.abs(residual) > limit, 3, 2)
-    flags[~(np.isfinite(residual) & np.isfinite(pressure))] = 9
-    return flags
 
 
 def fit_model(name, y, pressure, conductivity, temperature):
