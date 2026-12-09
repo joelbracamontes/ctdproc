@@ -142,6 +142,7 @@ def test_oxygen_in_a_config_means_the_voltage_column():
     assert steps_with_oxygen_voltage(None) == []
 
 
+@pytest.mark.slow
 def test_a_full_run_writes_the_oxygen_of_the_corrected_conductivity(tmp_path):
     from ctdproc.main import CTD_process
 
@@ -216,6 +217,7 @@ def test_a_cast_without_a_second_oxygen_leaves_oxygen2_empty(converted):
     assert len(text) == 1
 
 
+@pytest.mark.slow
 def test_aligning_oxygen_in_the_yaml_shifts_the_voltage_in_a_full_run(tmp_path):
     from ctdproc.main import CTD_process
 
