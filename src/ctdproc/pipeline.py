@@ -2,7 +2,9 @@
 
 import gsw
 import numpy as np
+import pandas as pd
 import xarray as xr
+import seabirdscientific.conversion as conv
 import seabirdscientific.processing as proc
 from .processing import filt_interp, check_step_lists
 
@@ -339,6 +341,65 @@ def apply_salinity(data, bad_flag_value=np.float64(-9.99e-29)):
         data[sal_var] = sal
         text.append(f"* {sal_var} from {cond_var}, {temp_var} and pressure\n")
     return data, text
+
+
+def apply_oxygen(data, coefs, sample_interval, bad_flag_value=np.float64(-9.99e-29)):
+    """Compute the SBE 43 oxygen from the oxygen voltage, temperature, pressure and
+    salinity that the data hold now.
+
+    The voltage is the 'oxygen_voltage' column, so an align, filter or edit step on
+    that column is carried into the oxygen. The salinity must already be computed
+    (apply_salinity). A scan with a flagged voltage, temperature, pressure or salinity
+    keeps the bad-flag value in the oxygen. Nothing is done when the cast has no
+    oxygen voltage or no oxygen calibration.
+
+    INPUT:
+      data             =  cast data with 'oxygen_voltage' and 'salinity'     [ DataFrame ]
+      coefs            =  SBE 43 calibration coefficients, or None            [ Oxygen43Coefficients ]
+      sample_interval  =  time between scans                                    [ s ]
+      bad_flag_value   =  sentinel for flagged scans                              [ float ]
+
+    OUTPUT:
+      data  =  cast data with 'oxygen' recomputed                                  [ DataFrame ]
+      text  =  .cnv-style processing log lines                                       [ list[str] ]
+    """
+    if coefs is None or "oxygen_voltage" not in data.columns:
+        return data, []
+    voltage = data["oxygen_voltage"].to_numpy(dtype=float)
+    if np.isnan(voltage).all():
+        return data, []
+    if "salinity" not in data.columns:
+        raise ValueError("apply_oxygen needs the salinity: run apply_salinity first")
+
+    temperature = data["temperature"].to_numpy(dtype=float)
+    pressure = data["pressure"].to_numpy(dtype=float)
+    salinity = data["salinity"].to_numpy(dtype=float)
+    bad = (
+        (voltage == bad_flag_value)
+        | (temperature == bad_flag_value)
+        | (pressure == bad_flag_value)
+        | (salinity == bad_flag_value)
+    )
+    # the hysteresis correction carries the pressure from scan to scan, so a flagged
+    # pressure is replaced by the nearest good one for the computation only
+    pressure_used = pd.Series(np.where(pressure == bad_flag_value, np.nan, pressure))
+    pressure_used = pressure_used.ffill().bfill().to_numpy()
+
+    oxygen = conv.convert_sbe43_oxygen(
+        voltage=voltage,
+        temperature=temperature,
+        pressure=pressure_used,
+        salinity=salinity,
+        coefs=coefs,
+        apply_tau_correction=True,
+        apply_hysteresis_correction=True,
+        window_size=1,
+        sample_interval=sample_interval,
+    )
+    oxygen = np.asarray(oxygen, dtype=float)
+    oxygen[bad] = bad_flag_value
+    data["oxygen"] = oxygen
+    return data, ["* oxygen from oxygen_voltage, temperature, pressure and salinity\n"]
 
 
 def apply_loop_edit(data, step, sample_interval, bad_flag_value):

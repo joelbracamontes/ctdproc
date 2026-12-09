@@ -238,6 +238,7 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
         chlorophyll = np.full(len(temperature), np.nan)
         turbidity = np.full(len(temperature), np.nan)
         oxygen = np.full(len(temperature), np.nan)
+        oxygen_voltage = np.full(len(temperature), np.nan)
         ph = np.full(len(temperature), np.nan)
         transmittance = np.full(len(temperature), np.nan)
         fluorescence = np.full(len(temperature), np.nan)
@@ -303,8 +304,10 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
                 window_size=1,
                 sample_interval=sample_interval
             )
+            oxygen_voltage = raw_data[channels["oxygen_primary"]]
         else:
             oxygen = np.full(len(temperature), np.nan)
+            oxygen_voltage = np.full(len(temperature), np.nan)
 
     flag = np.zeros(len(temperature))
     elapsed_time = (np.cumsum((np.ones(len(temperature))*sample_interval))-sample_interval).astype(float)
@@ -319,6 +322,7 @@ def convert_data(raw_data,xmlconfile,sample_interval,convert_optional=True):
              "longitude": raw_data["NMEA Longitude"],
              "elapsed_time": elapsed_time,
              "oxygen": oxygen,
+             "oxygen_voltage": oxygen_voltage,
              "chlorophyll": chlorophyll,
              "turbidity": turbidity,
              "ph": ph,

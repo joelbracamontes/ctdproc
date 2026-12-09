@@ -24,6 +24,7 @@ SBE_NAMES = [
 # fluorescence/uvp6 keep their raw column name - no fixed real name exists.
 OPTIONAL_SBE_NAMES = {
     'oxygen': ('sbeox0ML_L', 'Oxygen, SBE 43', 'mL/L'),
+    'oxygen_voltage': ('sbeox0V', 'Oxygen raw, SBE 43', 'V'),
     'chlorophyll': ('flECO-AFL', 'Fluorescence, WET Labs ECO-AFL', 'mg/m^3'),
     'turbidity': ('turbWETntu0', 'Turbidity, WET Labs ECO', 'NTU'),
     'ph': ('ph', 'pH', ''),

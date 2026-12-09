@@ -73,6 +73,27 @@ def check_step_lists(step_name, **lists):
         )
 
 
+def check_derived_not_edited(features):
+    """Refuse a step that lists 'oxygen' as a variable.
+
+    The oxygen column is recomputed from 'oxygen_voltage' after the last step, so an
+    edit made to it would be lost. Align, filter or edit the voltage instead.
+
+    INPUT:
+      features  =  step dicts, each with a 'name' key and optionally 'variables'    [ list ]
+
+    OUTPUT:
+      raises ValueError naming the step, otherwise None
+    """
+    for step in features or []:
+        if "oxygen" in (step.get("variables") or []):
+            raise ValueError(
+                f"config error in '{step.get('name')}' step: 'oxygen' is computed from "
+                f"'oxygen_voltage' after the last step, so a change to it would be lost. "
+                f"List 'oxygen_voltage' under variables instead."
+            )
+
+
 def filt_interp(
     data: pd.DataFrame, param: str, tm: float, si: float, flag: bool
 ) -> np.ndarray:

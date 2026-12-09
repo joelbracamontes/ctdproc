@@ -130,6 +130,12 @@ features:                 # only the uncommented steps run, in this order
 - `constants.convert_optional: 'yes'` (default `'no'`) also writes oxygen, chlorophyll,
   turbidity, pH, transmittance, fluorescence, PAR, SPAR and UVP6, under their Sea-Bird
   channel names where one exists (see Known gaps). It costs extra computation per cast.
+- The SBE 43 oxygen is computed from the oxygen voltage (`oxygen_voltage`, written as `sbeox0V`)
+  and the temperature, pressure and salinity the cast has after the last step, in the same way
+  as the salinity, so a conductivity or temperature correction reaches it. To align, filter or
+  edit the oxygen, list `oxygen_voltage` under `variables` of that step. Listing `oxygen` is
+  refused, because that column is recomputed from the voltage. The oxygen is computed from
+  the primary conductivity and temperature sensors only.
 
 ---
 
