@@ -4,6 +4,7 @@ Entry point: the `ctdproc` command dispatches to subcommands.
 
   ctdproc process  -- full per-cast CTD processing pipeline
   ctdproc slope    -- conductivity slope (gain) correction vs bottle/salinometer
+  ctdproc ctdcalfit -- ladder of conductivity fits vs bottle salinity, after ctdcal
   ctdproc align    -- lead/lag time offset via cross-correlation
   ctdproc celltm   -- cell thermal mass (alpha, tau) grid search
 """
@@ -13,6 +14,7 @@ import argparse
 
 from ctdproc.cli import process as _process
 from ctdproc.cli import slope as _slope
+from ctdproc.cli import ctdcalfit as _ctdcalfit
 from ctdproc.cli import align as _align
 from ctdproc.cli import celltm as _celltm
 
@@ -27,6 +29,7 @@ def main(argv=None):
 
     _process.build_parser(subparsers)
     _slope.build_parser(subparsers)
+    _ctdcalfit.build_parser(subparsers)
     _align.build_parser(subparsers)
     _celltm.build_parser(subparsers)
 
@@ -36,6 +39,8 @@ def main(argv=None):
         return _process.run(args)
     if args.command == "slope":
         return _slope.run(args)
+    if args.command == "ctdcalfit":
+        return _ctdcalfit.run(args)
     if args.command == "align":
         return _align.run(args)
     if args.command == "celltm":

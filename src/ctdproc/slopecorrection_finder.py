@@ -27,32 +27,17 @@ def slopecorrection_finder(yaml_file, data_dir=None, output_dir=None):
     import datetime as datetime
     import numpy as np
     import pandas as pd
-    import gsw
     import matplotlib.pyplot as plt
 
     import seabirdscientific.conversion as conv
     import seabirdscientific.instrument_data as id_sbs
     import seabirdscientific.processing as proc
 
-    from .load import load_raw_data, convert_data
-    from .parsers import CTDCoefficients, load_xmlcon
+    from .bottle_pairs import collect_bottle_pairs
     from .processing import (
-        filt_interp,
-        crosshigh,
-        find_opt_alp_tat_fast,
         slope_for_correction,
-        bottle_avg,
         check_step_lists,
         validate_features,
-
-
-    )
-    from .utilities import extract_head_hex, add_timestamp, bl_reader
-    from .pipeline import (
-    apply_align,
-    apply_low_filter,
-    apply_wild_edit,
-    apply_celltm,
     )
     from pathlib import Path
 
@@ -91,54 +76,11 @@ def slopecorrection_finder(yaml_file, data_dir=None, output_dir=None):
             ):
         
         print(data_salt,temp,cond,offset,duration)
-        a=np.zeros(data_salt.shape[0]) #Create vector for a and b
-
-        processed_stations = {}
-    
-        unique_stations = data_salt['Station'].unique()
-
-
-        for station in unique_stations:
-
-
-            hex_file = data_dir / (station+".hex")
-            xmlconfile = data_dir / (station+".XMLCON")
-            bl_file = data_dir / (station+'.bl')
-
-            raw_data = load_raw_data(hex_file)
-            data=convert_data(raw_data,xmlconfile,sample_interval,convert_optional=False)
-            data['scan']=data.index
-            for feat in config.get('features') or []:
-                func_name = feat.get('name')
-                if func_name == 'align':
-                    data, log = apply_align(data,feat,sample_interval,BAD_FLAG_VALUE,)
-                elif func_name == 'low_filter':
-                    data, log = apply_low_filter(data,feat,sample_interval,)
-                elif func_name == 'wild_edit':
-                    data, log = apply_wild_edit(data,feat,BAD_FLAG_VALUE,)
-                elif func_name == 'celltm':
-                    data, log = apply_celltm(data,feat,sample_interval,BAD_FLAG_VALUE,)
-
-            bl_data = bl_reader(bl_file)
-            from_bl_data_example=bottle_avg(data,bl_data,offset,duration,sample_interval)
-            processed_stations[station] = from_bl_data_example.set_index('bottle')
-                
-        temp_vector = np.zeros(data_salt.shape[0])
-        press_vector = np.zeros(data_salt.shape[0])
-   
-
-
-        for k in range(data_salt.shape[0]):
-
-            station = data_salt['Station'].iloc[k]
-            bottle_no = data_salt['No_bottle'].iloc[k]
-            station_data = processed_stations[station]
-            a[k] = station_data.loc[bottle_no, cond]
-            temp_vector[k] = station_data.loc[bottle_no, temp]
-            press_vector[k] = station_data.loc[bottle_no, 'pressure']
-            
-
-        b = gsw.C_from_SP(data_salt['Sal_avg'].values, temp_vector, press_vector) / 10 # S/m
+        pairs = collect_bottle_pairs(
+            config, data_salt, data_dir, sample_interval, offset, duration, temp, cond
+        )
+        a = pairs['conductivity'].to_numpy()
+        b = pairs['conductivity_bottle'].to_numpy()  # S/m
         stations = data_salt['Station'].values
         bottles = data_salt['No_bottle'].values
 

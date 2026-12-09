@@ -18,6 +18,7 @@ STEP_DESCRIPTIONS = {
     "low_filter": "low-pass filter to smooth high-frequency noise",
     "celltm": "conductivity cell thermal-mass correction + recomputed salinity",
     "slope_corr": "scale conductivity by a fitted slope (gain) + recomputed salinity",
+    "cond_polyfit": "add a fitted offset, pressure and gain term to conductivity (from ctdcalfit_finder)",
     "loop_edit": "flag scans affected by ship-roll-induced pressure reversals/slowdowns",
     "bin": "bin-average the cast by elapsed_time/scans/pressure",
 }
@@ -52,6 +53,25 @@ def validate_features(features, valid_names):
         )
 
 
+def check_one_conductivity_correction(features):
+    """Refuse a features list that applies both slope_corr and cond_polyfit.
+
+    Both correct the same conductivity, so applying them together would count the gain twice.
+
+    INPUT:
+      features  =  step dicts, each with a 'name' key              [ list ]
+
+    OUTPUT:
+      raises ValueError when both steps are present, otherwise None
+    """
+    names = {step.get("name") for step in (features or [])}
+    if {"slope_corr", "cond_polyfit"} <= names:
+        raise ValueError(
+            "config error: 'slope_corr' and 'cond_polyfit' both correct the conductivity; "
+            "use one of them"
+        )
+
+
 def check_step_lists(step_name, **lists):
     """Check that same-named config lists for one step all have equal length.
 
@@ -73,28 +93,41 @@ def check_step_lists(step_name, **lists):
         )
 
 
-def check_derived_not_edited(features):
-    """Refuse a step that lists 'oxygen' or 'oxygen2' as a variable.
+OXYGEN_VOLTAGE_COLUMNS = {"oxygen": "oxygen_voltage", "oxygen2": "oxygen_voltage2"}
 
-    The oxygen columns are recomputed from 'oxygen_voltage' and 'oxygen_voltage2' after
-    the last step, so an edit made to them would be lost. Align, filter or edit the
-    voltage instead.
+
+def oxygen_as_voltage(names):
+    """Replace 'oxygen' and 'oxygen2' in a list of variable names by the voltage columns.
+
+    The oxygen is calculated from its voltage after the last step, so a step that
+    aligns, filters or edits the oxygen works on the voltage. The config says 'oxygen'.
+
+    INPUT:
+      names  =  variable names from a config                    [ list[str] ]
+
+    OUTPUT:
+      the same names with the oxygen ones replaced                [ list[str] ]
+    """
+    return [OXYGEN_VOLTAGE_COLUMNS.get(name, name) for name in names or []]
+
+
+def steps_with_oxygen_voltage(features):
+    """Copy of the step dicts with 'oxygen' and 'oxygen2' in each 'variables' list
+    replaced by the voltage columns (see oxygen_as_voltage).
 
     INPUT:
       features  =  step dicts, each with a 'name' key and optionally 'variables'    [ list ]
 
     OUTPUT:
-      raises ValueError naming the step, otherwise None
+      new step dicts, the originals are not changed                                    [ list ]
     """
+    steps = []
     for step in features or []:
-        for name in ("oxygen", "oxygen2"):
-            if name in (step.get("variables") or []):
-                voltage = name.replace("oxygen", "oxygen_voltage")
-                raise ValueError(
-                    f"config error in '{step.get('name')}' step: '{name}' is computed from "
-                    f"'{voltage}' after the last step, so a change to it would be lost. "
-                    f"List '{voltage}' under variables instead."
-                )
+        step = dict(step)
+        if "variables" in step:
+            step["variables"] = oxygen_as_voltage(step["variables"])
+        steps.append(step)
+    return steps
 
 
 def filt_interp(

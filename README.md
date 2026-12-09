@@ -16,7 +16,7 @@ lowered alongside it (a "calibration dip").
 
 ```text
 ├── src/
-│   ├── ctdproc/                # main.py + the 3 finders below
+│   ├── ctdproc/                # main.py + the 4 finders below
 │   └── seabirdscientific/      # vendored Sea-Bird toolkit, v3.1.2
 ├── tests/                      # pytest regression suite
 ├── proc/                       # working directory: configs + pipeline output
@@ -38,7 +38,7 @@ pip install -r requirements.txt && pip install -e .
 
 Run `pytest tests/` to check the install.
 
-This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope` subcommands,
+This installs the `ctdproc` command (`process`/`align`/`celltm`/`slope`/`ctdcalfit` subcommands,
 each taking a config path; `--data-dir`/`--output-dir` override the config's own
 `constants.data_dir`/`output_dir`). `ctdproc --help` lists them all. Each command
 can also be run as a module:
@@ -48,6 +48,7 @@ ctdproc process config.yaml           ==  python -m ctdproc config.yaml
 ctdproc align config_align.yaml       ==  python -m ctdproc.ctdalign_finder config_align.yaml
 ctdproc celltm config_celltm.yaml     ==  python -m ctdproc.cellTM_finder config_celltm.yaml
 ctdproc slope config_slopecorr.yaml   ==  python -m ctdproc.slopecorrection_finder config_slopecorr.yaml
+ctdproc ctdcalfit config_ctdcalfit.yaml  ==  python -m ctdproc.ctdcalfit_finder config_ctdcalfit.yaml
 ```
 
 ---
@@ -105,11 +106,14 @@ features:                 # only the uncommented steps run, in this order
   # - name: "low_filter"   {variables, time_constant}
   # - name: "celltm"       {variables, amplitude, time_constant}  # from cellTM_finder
   # - name: "slope_corr"   {variables, slope}             # from slopecorrection_finder
+  # - name: "cond_polyfit" {variables, c0, cp1, cc1, ct1} # from ctdcalfit_finder, instead of slope_corr
   # - name: "loop_edit"    # NOT for caldip casts - flags bottle-stops as ship-roll noise
   # - name: "bin"          {bin_type, bin_size, type_profile}
 ```
 
-- `slope_corr` has to come after `celltm`.
+- `slope_corr` has to come after `celltm`. `cond_polyfit` takes the coefficients of one model
+  from `ctdcalfit_report.csv` (`cp1`, `cc1` and `ct1` are optional and count as zero), also
+  goes after `celltm`, and cannot be used together with `slope_corr`.
 - Each `.cnv` has P/T/C, practical salinity (`sal00`, `sal11`) and two time columns. The
   salinity is computed from the conductivity, temperature and pressure as written, whatever
   steps ran, so it always matches the conductivity in the file. `timeJ` is the day of the year (1.0 = Jan 1 00:00) on the clock that `time_ref`
@@ -130,26 +134,24 @@ features:                 # only the uncommented steps run, in this order
 - `constants.convert_optional: 'yes'` (default `'no'`) also writes oxygen, chlorophyll,
   turbidity, pH, transmittance, fluorescence, PAR, SPAR and UVP6, under their Sea-Bird
   channel names where one exists (see Known gaps). It costs extra computation per cast.
-- The SBE 43 oxygen is computed from the oxygen voltage (`oxygen_voltage`, written as `sbeox0V`)
-  and the temperature, pressure and salinity the cast has after the last step, in the same way
-  as the salinity, so a conductivity or temperature correction reaches it. To align, filter or
-  edit the oxygen, list `oxygen_voltage` under `variables` of that step. Listing `oxygen` is
-  refused, because that column is recomputed from the voltage. A second SBE 43 in the
-  `.XMLCON` gives `oxygen2` and `oxygen_voltage2`. The first oxygen uses the primary
-  temperature and salinity, the second uses the secondary ones.
+- With `convert_optional` the oxygen is calculated at the end, like the salinity, so a
+  correction to the conductivity or temperature also changes it. A second SBE 43 is `oxygen2`,
+  and it goes with `temperature2` and `salinity2`. To align, filter or edit the oxygen, name
+  `oxygen` under `variables`, as you would `temperature`.
 
 ---
 
 ## Diagnostic finders
 
 Each one fits the coefficients for one `features:` step above. Run from
-`proc/`, in this order: **align → celltm → slope**.
+`proc/`, in this order: **align → celltm → slope** (or **ctdcalfit** in place of slope).
 
 | Finder | Fits | Config key | Run | Output |
 |---|---|---|---|---|
-| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first. `variable_lead` and `variable_lag` take any column, including `oxygen_voltage` |
+| `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first. `variable_lead` and `variable_lag` take any column, including `oxygen` |
 | `cellTM_finder` | thermal-mass α/τ | `celltm_settings` | `ctdproc celltm config_celltm.yaml` | `alpha_tau_report.csv` + contour plots. Check `edge_pinned` first - if a fit landed right on the search grid's edge (α 0.01–0.09, τ 1–16), the real optimum is outside it |
 | `slopecorrection_finder` | conductivity slope | `slope_settings` | `ctdproc slope config_slopecorr.yaml` | `slope_report.csv` + ratio plots. Iterative 3σ outlier rejection |
+| `ctdcalfit_finder` | conductivity gain, offset and pressure term | `ctdcalfit_settings` | `ctdproc ctdcalfit config_ctdcalfit.yaml` | `ctdcalfit_report.csv` + residual-vs-pressure plots. One row per model and sensor pair with the coefficients and the rms before and after, one row per bottle with its residual under each model |
 
 Example `slope_settings`:
 ```yaml
@@ -168,6 +170,33 @@ Station,No_bottle,Sal_avg
 MIXSED2_044,6.0,34.7119
 MIXSED2_045,9.0,34.7166
 ```
+
+`ctdcalfit_finder` reads the same bottle file and the same four settings as the slope finder,
+under `ctdcalfit_settings`. It tries several corrections of the conductivity and shows how much
+each one helps. The simplest is a gain, which is the slope the slope finder reports. The others
+add an offset and a term that grows with pressure: `gain`, `offset`, `offset_P`, `gain_offset`
+and `gain_offset_P`. For each one the report gives the coefficients and the rms of bottle minus
+CTD conductivity before and after the correction. Choose the model after which adding terms
+stops lowering the rms much, and put its coefficients into a `cond_polyfit` step. The correction
+is `C + c0 + cp1*P + cc1*C + ct1*T`, in S/m. Bottles far from the fit are left out, and the
+report says which.
+
+`include_temperature: true` adds a model with a temperature term. Within one cruise temperature
+and conductivity change together, so that coefficient is not reliable.
+
+Optional keys: `fit_pressure_range` (for example `[1000, 6000]`, fit only the bottles in that
+range, all bottles still get a residual), `outlier_rule` (`sigma_clip` or `two_pass`),
+`outlier_sigma` (default 3.0) and `outlier_model` (the model used to judge outliers, default
+`gain`).
+
+---
+
+## Credits
+
+The conductivity fit in `ctdcalfit_finder` follows the method of
+[ctdcal](https://github.com/SIO-ODF/ctdcal) (Gum, Barna, Kovatch, Mau, Smith and the SIO-ODF
+working group, BSD 3-clause). The code here is an independent re-implementation, not affiliated
+with or endorsed by its authors. Their licence is in `THIRD_PARTY_NOTICES.md`.
 
 ---
 

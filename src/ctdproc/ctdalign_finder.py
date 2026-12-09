@@ -38,6 +38,8 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
         crosshigh,
         check_step_lists,
         validate_features,
+        oxygen_as_voltage,
+        steps_with_oxygen_voltage,
     )
     from .utilities import extract_head_hex, add_timestamp
     from .pipeline import (
@@ -77,10 +79,10 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
         base = config['constants']['name']+'_'+str(j).zfill(3)
         raw_data = load_raw_data(data_dir / (base+'.hex'))
         core = {'pressure', 'temperature', 'conductivity', 'temperature2', 'conductivity2'}
-        wanted = set(step.get("variable_lead", [])) | set(step.get("variable_lag", []))
+        wanted = set(oxygen_as_voltage(step.get("variable_lead", []))) | set(oxygen_as_voltage(step.get("variable_lag", [])))
         data = convert_data(raw_data, data_dir / (base+'.xmlcon'), sample_interval, convert_optional=not wanted <= core)
 
-        for feat in config.get('features') or []:
+        for feat in steps_with_oxygen_voltage(config.get('features')):
             func_name = feat.get('name')
             if func_name == 'low_filter':
                 data, log = apply_low_filter(data,feat,sample_interval,)
@@ -98,7 +100,7 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
             print(var_lead,var_lag,max_lag,pre_up,pre_lo)
 
             func_name = step.get('name')
-            _,lag_up,_,lag_dn=crosshigh(data,['pressure',var_lead,var_lag],
+            _,lag_up,_,lag_dn=crosshigh(data,['pressure']+oxygen_as_voltage([var_lead,var_lag]),
                                       max_lag,pre_up,pre_lo,sample_interval,True)
 
             # crosshigh's raw sign is backwards for align_ctd's offset convention:

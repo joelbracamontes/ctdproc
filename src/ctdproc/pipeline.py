@@ -303,6 +303,59 @@ def apply_slope_correction(data, step, bad_flag_value=np.float64(-9.99e-29)):
     return data, text
 
 
+def apply_cond_polyfit(data, step, bad_flag_value=np.float64(-9.99e-29)):
+    """Add a fitted correction c0 + cp1*P + cc1*C + ct1*T to each listed conductivity channel.
+
+    P, C and T are the pressure, the conductivity being corrected and the matching
+    temperature (temperature for conductivity, temperature2 for conductivity2) as they are
+    when the step runs. The coefficients come from ctdcalfit_finder, in S/m. A scan with a
+    flagged conductivity keeps the bad-flag value. Salinity is recomputed from the corrected
+    conductivity by the salinity step that runs before the data are written.
+
+    INPUT:
+      data            =  cast data                                        [ DataFrame ]
+      step            =  config dict: 'variables' and 'c0' lists, optional 'cp1', 'cc1'
+                         and 'ct1' lists (zeros when absent), all the same length   [ dict ]
+      bad_flag_value  =  sentinel for flagged scans                          [ float ]
+
+    OUTPUT:
+      data  =  updated cast data                                              [ DataFrame ]
+      text  =  .cnv-style processing log lines                                   [ list[str] ]
+    """
+    text = []
+    data_copy = data.copy()
+    variables = step.get("variables", [])
+    c0s = step.get("c0", [])
+    lists = {"variables": variables, "c0": c0s}
+    for key in ("cp1", "cc1", "ct1"):
+        if key in step:
+            lists[key] = step[key]
+    check_step_lists("cond_polyfit", **lists)
+    zeros = [0.0] * len(variables)
+    cp1s = step.get("cp1", zeros)
+    cc1s = step.get("cc1", zeros)
+    ct1s = step.get("ct1", zeros)
+
+    temperature_of = {"conductivity": "temperature", "conductivity2": "temperature2"}
+    for var, c0, cp1, cc1, ct1 in zip(variables, c0s, cp1s, cc1s, ct1s):
+        if var not in temperature_of:
+            raise ValueError(
+                f"config error in 'cond_polyfit' step: variable {var!r} is not one of "
+                f"{list(temperature_of)}"
+            )
+        pressure = data_copy["pressure"]
+        conductivity = data_copy[var]
+        temperature = data_copy[temperature_of[var]]
+        data[var] = conductivity + c0 + cp1 * pressure + cc1 * conductivity + ct1 * temperature
+        data.loc[conductivity.values == bad_flag_value, var] = bad_flag_value
+
+        text.append(f"* cond_polyfit {var}\n")
+        text.append(f"* cond_polyfit c0 = {c0}, cp1 = {cp1}, cc1 = {cc1}, ct1 = {ct1}\n")
+
+    text.append("\n")
+    return data, text
+
+
 def apply_salinity(data, bad_flag_value=np.float64(-9.99e-29)):
     """Compute practical salinity from the conductivity, temperature and pressure
     that the data hold now, for the primary and the secondary sensor pair.
