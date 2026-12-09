@@ -18,15 +18,13 @@ from ctdproc.residual_fit import (
     design_matrix,
     fit_model,
     fit_terms,
-    nested_f_p_value,
     sigma_clip,
     two_pass_clip,
-    variance_inflation,
 )
 
 # x = 1, 2, 3, 4 and y = 1, 3, 2, 4: mean 2.5 and 2.5, Sxx = 5, Sxy = 4, so the line is
 # y = 0.5 + 0.8 x, the residuals are -0.3, 0.9, -0.9, 0.3 and RSS = 1.8 on 2 degrees of
-# freedom, s2 = 0.9.
+# freedom.
 X4 = np.array([1.0, 2.0, 3.0, 4.0])
 Y4 = np.array([1.0, 3.0, 2.0, 4.0])
 
@@ -42,50 +40,23 @@ def cast():
 
 def test_line_fit_matches_the_hand_calculation():
     x = design_matrix(("1", "P"), X4, X4, X4)
-    coefficients, errors, rss, dof = fit_terms(Y4, x)
+    coefficients, rss, dof = fit_terms(Y4, x)
     np.testing.assert_allclose(coefficients, [0.5, 0.8], atol=1e-12)
     assert rss == pytest.approx(1.8, abs=1e-12)
     assert dof == 2
-    # se(slope) = sqrt(s2 / Sxx) and se(intercept) = sqrt(s2 * (1/n + mean(x)^2 / Sxx))
-    np.testing.assert_allclose(
-        errors, [np.sqrt(0.9 * (0.25 + 6.25 / 5)), np.sqrt(0.9 / 5)], atol=1e-12
-    )
 
 
-def test_fit_with_no_degrees_of_freedom_gives_nan_errors():
+def test_fit_with_no_degrees_of_freedom_gives_nan():
     x = design_matrix(("1", "P"), X4[:2], X4[:2], X4[:2])
-    coefficients, errors, rss, dof = fit_terms(Y4[:2], x)
+    coefficients, rss, dof = fit_terms(Y4[:2], x)
     assert dof == 0
-    assert np.all(np.isnan(errors)) and np.all(np.isnan(coefficients))
+    assert np.all(np.isnan(coefficients)) and np.isnan(rss)
 
 
 def test_dependent_columns_give_nan_instead_of_an_arbitrary_answer():
     x = design_matrix(("1", "P", "C"), X4, 2 * X4, X4)
-    coefficients, errors, _, _ = fit_terms(Y4, x)
-    assert np.all(np.isnan(coefficients)) and np.all(np.isnan(errors))
-
-
-def test_nested_f_test_p_value_is_one_fifth_in_the_hand_example():
-    # Constant only: RSS = Syy = 5 (k = 1). Line: RSS = 1.8 (k = 2), n = 4.
-    # F = (5 - 1.8) / (1.8 / 2) = 3.5556. With 1 and 2 degrees of freedom the F value is
-    # t squared with 2 degrees of freedom, whose two-sided p is 1 - t / sqrt(t^2 + 2) = 0.2.
-    assert nested_f_p_value(5.0, 1, 1.8, 2, 4) == pytest.approx(0.2, abs=1e-12)
-
-
-def test_nested_f_test_without_spare_degrees_of_freedom_is_nan():
-    assert np.isnan(nested_f_p_value(5.0, 1, 0.0, 2, 2))
-
-
-def test_variance_inflation_of_two_predictors_with_correlation_point_eight():
-    # corr(x1, x2) = Sxy / sqrt(Sxx Syy) = 4 / 5 = 0.8, so VIF = 1 / (1 - 0.64).
-    factors = variance_inflation({"a": X4, "b": Y4})
-    assert factors["a"] == pytest.approx(1 / 0.36, rel=1e-12)
-    assert factors["b"] == pytest.approx(1 / 0.36, rel=1e-12)
-
-
-def test_variance_inflation_of_an_exactly_dependent_predictor_is_infinite():
-    factors = variance_inflation({"a": X4, "b": 3 * X4 + 1})
-    assert np.isinf(factors["a"]) and np.isinf(factors["b"])
+    coefficients, rss, _ = fit_terms(Y4, x)
+    assert np.all(np.isnan(coefficients)) and np.isnan(rss)
 
 
 def test_gain_model_is_the_slope_of_slope_for_correction(cast):

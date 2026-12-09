@@ -17,15 +17,12 @@ import pandas as pd
 from .residual_fit import (
     COEF_NAMES,
     MODELS,
-    VIF_WARNING,
     correction,
     depth_band_flags,
     design_matrix,
     fit_model,
-    nested_f_p_value,
     sigma_clip,
     two_pass_clip,
-    variance_inflation,
 )
 
 OUTLIER_RULES = ("sigma_clip", "two_pass")
@@ -88,8 +85,7 @@ def fit_ladder(pairs, settings):
       settings  =  output of read_settings                                  [ dict ]
 
     OUTPUT:
-      summary  =  one row per model: counts, coefficients with standard errors, gain,
-                  rms before and after, sigma, F-test p-values, variance inflation  [ DataFrame ]
+      summary  =  one row per model: counts, coefficients, gain, rms before and after  [ DataFrame ]
       detail   =  one row per bottle: residual before, whether it was used or an
                   outlier, and per model the residual after and the flag         [ DataFrame ]
     """
@@ -135,32 +131,9 @@ def fit_ladder(pairs, settings):
         }
         for coef_name in COEF_NAMES.values():
             row[coef_name] = fit[coef_name]
-        for coef_name in COEF_NAMES.values():
-            row["se_" + coef_name] = fit["se_" + coef_name]
         row["gain"] = 1 + fit["cc1"] if "C" in terms else float("nan")
         row["rms_before"] = rms_before
         row["rms_after"] = fit["rms_after"]
-        row["sigma"] = fit["sigma"]
-        row["p_vs_none"] = nested_f_p_value(rss_none, 0, fit["rss"], fit["k"], n)
-        if "C" in terms and name != "gain":
-            row["p_vs_gain"] = nested_f_p_value(
-                fits["gain"]["rss"], 1, fit["rss"], fit["k"], n
-            )
-        else:
-            row["p_vs_gain"] = float("nan")
-
-        predictors = [t_ for t_ in terms if t_ != "1"]
-        values = {"P": p[used], "C": c[used], "T": t[used]}
-        factors = (
-            variance_inflation({k_: values[k_] for k_ in predictors})
-            if len(predictors) >= 2 and n > 2 and "1" in terms
-            else {}
-        )
-        for term in ("P", "C", "T"):
-            row["vif_" + term] = factors.get(term, float("nan"))
-        worst = max(factors.values()) if factors else float("nan")
-        row["max_vif"] = worst
-        row["vif_warning"] = bool(worst > VIF_WARNING) if factors else False
         rows.append(row)
 
     detail = pd.DataFrame(
@@ -233,8 +206,8 @@ def _plot_pair(detail, summary, temperature_sensor, conductivity_sensor, path):
         if label == "raw":
             title = "before"
         else:
-            sigma = summary.loc[summary["model"] == label, "sigma"].iloc[0] * scale
-            title = f"{label}\nsigma = {sigma:.4f} mS/cm"
+            rms = summary.loc[summary["model"] == label, "rms_after"].iloc[0] * scale
+            title = f"{label}\nrms = {rms:.4f} mS/cm"
         ax.set_title(title, fontsize=9)
         ax.set_xlabel("bottle - CTD conductivity (mS/cm)")
         ax.grid(True, linestyle=":", alpha=0.5)
@@ -315,13 +288,6 @@ def ctdcalfit_finder(yaml_file, data_dir=None, output_dir=None):
         details.append(detail)
 
         _plot_pair(detail, summary, temperature, conductivity, output_dir / f"ctdcalfit_residuals_{conductivity}.png")
-
-        warned = summary.loc[summary["vif_warning"], "model"].tolist()
-        if warned:
-            print(
-                f"{conductivity}: variance inflation above {VIF_WARNING:g} in {warned}; "
-                "the coefficients of those models are not separately determined"
-            )
 
     with open(output_dir / "ctdcalfit_report.csv", "w", encoding="utf-8", newline="") as f:
         f.write("# === FIT SUMMARY PER SENSOR PAIR AND MODEL (coefficients in S/m, C_corrected = C + c0 + cp1*P + cc1*C + ct1*T) ===\n")

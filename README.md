@@ -147,7 +147,7 @@ Each one fits the coefficients for one `features:` step above. Run from
 | `ctdalign_finder` | sensor time-lag | `alignment_settings` | `ctdproc align config_align.yaml` | `alignment_report.csv`, paste straight into `align`'s `offset:`. Optional `features:` block (`low_filter`/`wild_edit` only) runs before the search, e.g. to clean up spikes first |
 | `cellTM_finder` | thermal-mass α/τ | `celltm_settings` | `ctdproc celltm config_celltm.yaml` | `alpha_tau_report.csv` + contour plots. Check `edge_pinned` first - if a fit landed right on the search grid's edge (α 0.01–0.09, τ 1–16), the real optimum is outside it |
 | `slopecorrection_finder` | conductivity slope | `slope_settings` | `ctdproc slope config_slopecorr.yaml` | `slope_report.csv` + ratio plots. Iterative 3σ outlier rejection |
-| `ctdcalfit_finder` | conductivity gain, offset and pressure term | `ctdcalfit_settings` | `ctdproc ctdcalfit config_ctdcalfit.yaml` | `ctdcalfit_report.csv` + residual-vs-pressure plots. One row per model and sensor pair, one row per bottle with its flag |
+| `ctdcalfit_finder` | conductivity gain, offset and pressure term | `ctdcalfit_settings` | `ctdproc ctdcalfit config_ctdcalfit.yaml` | `ctdcalfit_report.csv` + residual-vs-pressure plots. One row per model and sensor pair with the coefficients and the rms before and after, one row per bottle with its flag |
 
 Example `slope_settings`:
 ```yaml
@@ -172,10 +172,11 @@ MIXSED2_045,9.0,34.7166
 CTD conductivity, all on the same bottles: `gain`, `offset`, `offset_P`, `gain_offset` and
 `gain_offset_P` (and `gain_offset_P_T` with `include_temperature: true`). The coefficients are in
 S/m and the correction is `C_corrected = C + c0 + cp1*P + cc1*C + ct1*T`; for the `gain` model the
-slope is `1 + cc1`, the same number `slopecorrection_finder` reports. Each row has the standard
-errors, the rms before and after, and F-test p-values against no correction and against the gain
-alone. Check `vif_warning` first: with temperature in the model, temperature and conductivity are
-so correlated within a cruise that the coefficients are not separately determined. The per-bottle
+slope is `1 + cc1`, the same number `slopecorrection_finder` reports. Each row has the
+coefficients and the rms of the bottle minus CTD conductivity before and after the correction, so
+you can see how much each added term lowers it. Within one cruise temperature and conductivity are
+strongly correlated, so with `include_temperature` the temperature coefficient is not reliably
+separated from the gain. The per-bottle
 flag is 2 (good), 3 (residual above a limit that depends on depth, 0.0002 S/m below 2000 dbar up
 to 0.002 S/m above 500 dbar), 4 (outlier) or 9 (missing). Optional keys: `fit_pressure_range`
 (`[1000, 6000]` fits only bottles in that range, all bottles are still judged), `outlier_rule`

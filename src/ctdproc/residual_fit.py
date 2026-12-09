@@ -11,12 +11,11 @@ This is the form used by ctdcal (https://github.com/SIO-ODF/ctdcal), Copyright (
 independent re-implementation of the method, not affiliated with or endorsed by its
 authors. See THIRD_PARTY_NOTICES.md.
 
-Every standard error and standard deviation uses the degrees of freedom n - k written
-out in the function that computes it, never a library default.
+Every standard deviation uses the degrees of freedom written out in the function that
+computes it, never a library default.
 """
 
 import numpy as np
-from scipy.stats import f as _f_dist
 
 #: Model name -> terms, in the order of the design-matrix columns. '1' is the constant,
 #: 'P' pressure [dbar], 'C' CTD conductivity, 'T' CTD temperature. 'gain' has no constant:
@@ -37,10 +36,6 @@ COEF_NAMES = {"1": "c0", "P": "cp1", "C": "cc1", "T": "ct1"}
 #: in S/m (0.002, 0.005, 0.010 and 0.020 mS/cm), and the pressures [dbar] between the bands.
 BAND_THRESHOLDS = (0.0002, 0.0005, 0.001, 0.002)
 BAND_EDGES = (2000.0, 1000.0, 500.0)
-
-#: A variance inflation factor above this means the coefficients of that model are not
-#: separately determined.
-VIF_WARNING = 10.0
 
 
 def design_matrix(terms, pressure, conductivity, temperature):
@@ -65,81 +60,26 @@ def design_matrix(terms, pressure, conductivity, temperature):
 
 
 def fit_terms(y, x):
-    """Ordinary least squares y = x @ coefficients, with standard errors.
+    """Ordinary least squares y = x @ coefficients.
 
-    The standard errors are sqrt(diag(s2 * inv(x.T @ x))) with s2 = RSS / (n - k), n the
-    number of rows and k the number of columns. With n - k < 1, or columns that are not
-    independent, the coefficients and errors are NaN.
+    With n - k < 1 (n rows, k columns), or columns that are not independent, the
+    coefficients and the residual sum of squares are NaN.
 
     INPUT:
       y  =  response                          [ array, length n ]
       x  =  design matrix                       [ array, n by k ]
 
     OUTPUT:
-      coefficients, standard errors, residual sum of squares, n - k         [ array, array, float, int ]
+      coefficients, residual sum of squares, n - k                  [ array, float, int ]
     """
     y = np.asarray(y, dtype=float)
     n, k = x.shape
     dof = n - k
-    nan = np.full(k, np.nan)
     if dof < 1 or np.linalg.matrix_rank(x) < k:
-        return nan, nan.copy(), float("nan"), dof
+        return np.full(k, np.nan), float("nan"), dof
     coefficients = np.linalg.lstsq(x, y, rcond=None)[0]
     residual = y - x @ coefficients
-    rss = float(residual @ residual)
-    covariance = (rss / dof) * np.linalg.inv(x.T @ x)
-    return coefficients, np.sqrt(np.diag(covariance)), rss, dof
-
-
-def nested_f_p_value(rss_reduced, k_reduced, rss_full, k_full, n):
-    """P-value of the F-test that the extra terms of the full model are needed.
-
-    F = ((RSS_reduced - RSS_full) / (k_full - k_reduced)) / (RSS_full / (n - k_full)),
-    compared with the F distribution of (k_full - k_reduced, n - k_full) degrees of
-    freedom. The reduced model must be the full one with terms removed.
-
-    INPUT:
-      rss_reduced, rss_full  =  residual sums of squares               [ float ]
-      k_reduced, k_full      =  number of fitted terms                   [ int ]
-      n                      =  number of bottles                          [ int ]
-
-    OUTPUT:
-      p-value, or NaN when n - k_full < 1 or the full model fits exactly   [ float ]
-    """
-    dof_full = n - k_full
-    extra = k_full - k_reduced
-    if dof_full < 1 or extra < 1 or not np.isfinite(rss_full) or rss_full <= 0:
-        return float("nan")
-    f_value = ((rss_reduced - rss_full) / extra) / (rss_full / dof_full)
-    return float(_f_dist.sf(f_value, extra, dof_full))
-
-
-def variance_inflation(predictors):
-    """Variance inflation factor of each predictor against the others.
-
-    For predictor j, 1 / (1 - R2_j), where R2_j comes from regressing it on a constant and
-    all the other predictors. A value near 1 means the predictor is independent of the
-    rest, above 10 means the fit cannot tell it apart from them.
-
-    INPUT:
-      predictors  =  name -> values, at least two entries              [ dict of array ]
-
-    OUTPUT:
-      name -> factor, inf for an exactly dependent predictor              [ dict of float ]
-    """
-    names = list(predictors)
-    factors = {}
-    for name in names:
-        target = np.asarray(predictors[name], dtype=float)
-        others = [np.asarray(predictors[o], dtype=float) for o in names if o != name]
-        x = np.column_stack([np.ones(len(target))] + others)
-        coefficients = np.linalg.lstsq(x, target, rcond=None)[0]
-        residual = target - x @ coefficients
-        rss = float(residual @ residual)
-        tss = float(np.sum((target - target.mean()) ** 2))
-        r2 = 1.0 - rss / tss if tss > 0 else 1.0
-        factors[name] = float("inf") if r2 >= 1.0 else 1.0 / (1.0 - r2)
-    return factors
+    return coefficients, float(residual @ residual), dof
 
 
 def sigma_clip(y, x, n_sigma=3.0, max_iter=20):
@@ -163,7 +103,7 @@ def sigma_clip(y, x, n_sigma=3.0, max_iter=20):
     k = x.shape[1]
     for _ in range(max_iter):
         n_kept = int(keep.sum())
-        coefficients, _, rss, dof = fit_terms(y[keep], x[keep])
+        coefficients, rss, dof = fit_terms(y[keep], x[keep])
         if dof < 1 or not np.isfinite(rss) or rss == 0:
             break
         s = np.sqrt(rss / dof)
@@ -238,13 +178,12 @@ def fit_model(name, y, pressure, conductivity, temperature):
       pressure, conductivity, temperature  =  CTD values at the bottles     [ arrays ]
 
     OUTPUT:
-      dict with name, terms, n, k, rss, rms_after (sqrt(RSS / n)), sigma (sqrt(RSS / (n - k))),
-      and for each term its coefficient under COEF_NAMES (NaN when the model lacks it)
-      plus 'se_<coefficient>'                                                [ dict ]
+      dict with name, terms, n, k, rss, rms_after (sqrt(RSS / n)), and for each term its
+      coefficient under COEF_NAMES (NaN when the model lacks it)             [ dict ]
     """
     terms = MODELS[name]
     x = design_matrix(terms, pressure, conductivity, temperature)
-    coefficients, errors, rss, dof = fit_terms(y, x)
+    coefficients, rss, _ = fit_terms(y, x)
     n, k = x.shape
     result = {
         "model": name,
@@ -253,15 +192,12 @@ def fit_model(name, y, pressure, conductivity, temperature):
         "k": k,
         "rss": rss,
         "rms_after": float(np.sqrt(rss / n)) if np.isfinite(rss) else float("nan"),
-        "sigma": float(np.sqrt(rss / dof)) if dof >= 1 and np.isfinite(rss) else float("nan"),
         "coefficients": coefficients,
     }
     for coef_name in COEF_NAMES.values():
         result[coef_name] = float("nan")
-        result["se_" + coef_name] = float("nan")
-    for term, value, error in zip(terms, coefficients, errors):
+    for term, value in zip(terms, coefficients):
         result[COEF_NAMES[term]] = float(value)
-        result["se_" + COEF_NAMES[term]] = float(error)
     return result
 
 

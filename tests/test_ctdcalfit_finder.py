@@ -122,12 +122,10 @@ def test_temperature_model_is_added_on_request(table):
     assert summary["ct1"].iloc[-1] == summary["ct1"].iloc[-1]  # not NaN
 
 
-def test_variance_inflation_is_reported_only_when_two_predictors_are_in_the_model(table):
+def test_summary_reports_rms_and_no_other_statistics(table):
     summary, _ = fit_ladder(table, read_settings(NO_CLIPPING))
-    by_model = summary.set_index("model")
-    assert np.isnan(by_model.loc["gain", "max_vif"])
-    assert np.isnan(by_model.loc["offset_P", "max_vif"])  # one predictor besides the constant
-    assert np.isfinite(by_model.loc["gain_offset_P", "max_vif"])
+    assert {"rms_before", "rms_after"} <= set(summary.columns)
+    assert not [c for c in summary.columns if c.startswith(("se_", "vif_", "p_vs_")) or c in ("sigma", "max_vif")]
 
 
 @pytest.fixture(scope="module")
