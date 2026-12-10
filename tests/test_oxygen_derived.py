@@ -267,6 +267,7 @@ def test_the_align_finder_can_search_the_oxygen(tmp_path):
     assert list(per_cast["variable_lag"]) == ["oxygen"]
     assert "oxygen_voltage" not in report
     assert np.isfinite(per_cast["lag_down_cast"].astype(float)).all()
+    assert per_cast[["r_down_cast", "r_up_cast"]].abs().le(1).all().all()
 
 
 @pytest.mark.parametrize("delay_scans", [12, 24, 48])
@@ -306,6 +307,14 @@ def test_the_align_finder_recovers_a_known_oxygen_delay(tmp_path, monkeypatch, d
     expected = delay_scans * DT
     assert per_cast["lag_down_cast"].iloc[0] == pytest.approx(expected, abs=2 * DT)
     assert per_cast["lag_up_cast"].iloc[0] == pytest.approx(expected, abs=2 * DT)
+    assert per_cast["r_down_cast"].abs().iloc[0] > 0.9
+    assert per_cast["r_up_cast"].abs().iloc[0] > 0.9
+    summary = pd.read_csv(StringIO(report.split("\n\n")[1]), comment="#")
+    assert list(summary.columns) == [
+        "cast_no", "variable_lead", "variable_lag",
+        "lag_down_cast", "lag_up_cast", "r_down_cast", "r_up_cast",
+    ]
+    assert summary["r_down_cast"].iloc[0] == pytest.approx(per_cast["r_down_cast"].iloc[0])
 
 
 def test_a_cond_polyfit_correction_reaches_the_oxygen(converted):
