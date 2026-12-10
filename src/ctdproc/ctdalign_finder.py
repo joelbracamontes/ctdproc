@@ -11,7 +11,7 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
 
     OUTPUT:
       writes alignment_report.csv (per-cast and campaign-average
-      lag offsets); no return value
+      lag offsets, and the correlation at each lag); no return value
     """
 
     import yaml
@@ -100,7 +100,7 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
             print(var_lead,var_lag,max_lag,pre_up,pre_lo)
 
             func_name = step.get('name')
-            _,lag_up,_,lag_dn=crosshigh(data,['pressure']+oxygen_as_voltage([var_lead,var_lag]),
+            r_up,lag_up,r_dn,lag_dn=crosshigh(data,['pressure']+oxygen_as_voltage([var_lead,var_lag]),
                                       max_lag,pre_up,pre_lo,sample_interval,True)
 
             # crosshigh's raw sign is backwards for align_ctd's offset convention:
@@ -117,7 +117,9 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
              'variable_lead': var_lead,
              'variable_lag': var_lag,
              'lag_down_cast': lg_dn,
-             'lag_up_cast': lg_up
+             'lag_up_cast': lg_up,
+             'r_down_cast': r_dn,
+             'r_up_cast': r_up
              })
 
 
@@ -125,10 +127,10 @@ def ctdalign_finder(yaml_file, data_dir=None, output_dir=None):
 
 
 
-    df_means = df_lags.groupby(['variable_lead', 'variable_lag'])[['lag_down_cast', 'lag_up_cast']].mean().reset_index()
+    df_means = df_lags.groupby(['variable_lead', 'variable_lag'])[['lag_down_cast', 'lag_up_cast', 'r_down_cast', 'r_up_cast']].mean().reset_index()
     df_means['cast_no'] = 'AVERAGE'
 
-    df_means = df_means[['cast_no', 'variable_lead', 'variable_lag', 'lag_down_cast', 'lag_up_cast']]
+    df_means = df_means[['cast_no', 'variable_lead', 'variable_lag', 'lag_down_cast', 'lag_up_cast', 'r_down_cast', 'r_up_cast']]
 
 
     with open(output_dir / 'alignment_report.csv', 'w', encoding='utf-8') as f:
