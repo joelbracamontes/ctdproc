@@ -17,8 +17,8 @@ pip install -r requirements.txt && pip install -e .
 
 `pytest tests/` checks the install.
 
-This installs the `ctdproc` command. Each subcommand can also be run as a module, which
-takes only the config path:
+This installs the `ctdproc` command. Processing and the finders can also be run as
+modules, which take only the config path:
 
 ```bash
 ctdproc process config.yaml              ==  python -m ctdproc config.yaml
@@ -105,6 +105,19 @@ The two bottle finders read a CSV with one row per bottle:
 Station,No_bottle,Sal_avg
 MIXSED2_044,6.0,34.7119
 ```
+
+## Plots
+
+`ctdproc plot` takes the processing config and a cast number.
+
+```bash
+ctdproc plot config.yaml 3                              # the cast with all steps applied
+ctdproc plot config.yaml 3 --steps --pressure 200 400   # what each step changes, 200 to 400 dbar
+```
+
+The first shows downcast and upcast profiles, sensor 1 minus sensor 2 and a T-S diagram. The
+second shows the downcast salinity before and after each step. Both open a window with zoom
+and pan, and save a PNG in the output folder.
 
 ## Known gaps
 

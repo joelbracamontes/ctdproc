@@ -7,6 +7,7 @@ Entry point: the `ctdproc` command dispatches to subcommands.
   ctdproc ctdcalfit -- ladder of conductivity fits vs bottle salinity, after ctdcal
   ctdproc align    -- lead/lag time offset via cross-correlation
   ctdproc celltm   -- cell thermal mass (alpha, tau) grid search
+  ctdproc plot     -- figures of one cast
 """
 
 import sys
@@ -17,6 +18,7 @@ from ctdproc.cli import slope as _slope
 from ctdproc.cli import ctdcalfit as _ctdcalfit
 from ctdproc.cli import align as _align
 from ctdproc.cli import celltm as _celltm
+from ctdproc.cli import plot as _plot
 
 
 def main(argv=None):
@@ -32,6 +34,7 @@ def main(argv=None):
     _ctdcalfit.build_parser(subparsers)
     _align.build_parser(subparsers)
     _celltm.build_parser(subparsers)
+    _plot.build_parser(subparsers)
 
     args = parser.parse_args(argv)
 
@@ -45,6 +48,8 @@ def main(argv=None):
         return _align.run(args)
     if args.command == "celltm":
         return _celltm.run(args)
+    if args.command == "plot":
+        return _plot.run(args)
 
 
 if __name__ == "__main__":
