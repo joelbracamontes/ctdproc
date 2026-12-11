@@ -31,8 +31,9 @@ scan_offset/scan_duration/temperature_sensors/conductivity_sensors must all
 be the same length - one entry per sensor pair.
 
 Output: ctdcalfit_report.csv (one row per sensor pair and model, then one row per
-bottle with its residual and flag under each model) + one residual-vs-pressure
-figure per sensor pair. Coefficients are in S/m:
+bottle with its residual before and after each model, and whether it was used or
+left out as an outlier) + one residual-vs-pressure figure per sensor pair.
+Coefficients are in S/m:
   C_corrected = C + c0 + cp1*P + cc1*C + ct1*T
 
 Examples:
