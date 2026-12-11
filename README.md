@@ -17,6 +17,17 @@ pip install -r requirements.txt && pip install -e .
 
 `pytest tests/` checks the install.
 
+This installs the `ctdproc` command. Each subcommand can also be run as a module, which
+takes only the config path:
+
+```bash
+ctdproc process config.yaml              ==  python -m ctdproc config.yaml
+ctdproc align config_align.yaml          ==  python -m ctdproc.ctdalign_finder config_align.yaml
+ctdproc celltm config_celltm.yaml        ==  python -m ctdproc.cellTM_finder config_celltm.yaml
+ctdproc slope config_slopecorr.yaml      ==  python -m ctdproc.slopecorrection_finder config_slopecorr.yaml
+ctdproc ctdcalfit config_ctdcalfit.yaml  ==  python -m ctdproc.ctdcalfit_finder config_ctdcalfit.yaml
+```
+
 ## Quick start
 
 1. Put the `.hex` and `.XMLCON` files in `data/`, with the same base name
@@ -41,7 +52,9 @@ ctdproc process config.yaml
 ```
 
 This writes `MIXSED2_001_24hz.cnv` with pressure, temperature, conductivity, salinity and
-time. Nothing is corrected yet. Add the correction steps one at a time.
+two time columns: `timeJ`, the day of the year (1.0 = 1 January 00:00) on the `time_ref`
+clock, and `timeS`, the seconds since the first scan. Nothing is corrected yet. Add the
+correction steps one at a time.
 
 ## Correction steps
 
@@ -64,7 +77,8 @@ Only the steps listed under `features:` run, in the order given.
   `bin_size: [1.0]`, `type_profile: ["BOTH"]` gives the 1 s file used for LADCP processing.
 
 Set `convert_optional: 'yes'` under `constants` to also write the other sensors in the
-`.XMLCON`, such as oxygen, chlorophyll, turbidity, pH and PAR.
+`.XMLCON`, such as oxygen, chlorophyll, turbidity, pH and PAR. A second SBE 43 is written as
+`oxygen2`. To align, filter or edit the oxygen, list `oxygen` under `variables`.
 
 ## Finders
 
@@ -95,6 +109,8 @@ MIXSED2_044,6.0,34.7119
 ## Known gaps
 
 - `fluorescence` and `uvp6` have no fixed Sea-Bird channel name.
+- Underwater PAR and UVP6 use ctdproc's own equations (Sea-Bird Application Note 11LICOR
+  and Sea-Bird's "User Polynomial"), because `seabirdscientific` has none.
 - `ctdalign_finder` only finds lags in whole samples.
 - The `cellTM_finder` search range (alpha 0.01 to 0.09, tau 1 to 16) is fixed.
 - `seabirdscientific` 3.1.2 is included in `src/` with one change, latin-1 decoding of the
