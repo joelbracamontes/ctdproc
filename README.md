@@ -68,17 +68,22 @@ Only the steps listed under `features:` run, in the order given.
 | `celltm` | `variables`, `amplitude`, `time_constant` | `cellTM_finder` |
 | `slope_corr` | `variables`, `slope` | `slopecorrection_finder` |
 | `cond_polyfit` | `variables`, `c0`, `cp1`, `cc1`, `ct1` | `ctdcalfit_finder` |
-| `loop_edit` | | |
+| `loop_edit` | `min_velocity`, `window_size`, `mean_speed_percent`, `remove_surface_soak`, `min_soak_depth`, `max_soak_depth`, `use_deck_pressure_offset` | |
 | `bin` | `bin_type`, `bin_size`, `type_profile` | |
 
 - `slope_corr` and `cond_polyfit` go after `celltm`. Use one of the two, not both.
 - Do not use `loop_edit` on calibration-dip casts, because it flags the bottle stops.
+- `loop_edit` has no defaults. Give all seven settings, or it stops with a `TypeError`. With
+  `use_deck_pressure_offset` true, the first depth of the cast is added to both soak depths.
 - `bin` writes one extra file per bin setting. `bin_type: ["elapsed_time"]`,
   `bin_size: [1.0]`, `type_profile: ["BOTH"]` gives the 1 s file used for LADCP processing.
 
 Set `convert_optional: 'yes'` under `constants` to also write the other sensors in the
 `.XMLCON`, such as oxygen, chlorophyll, turbidity, pH and PAR. A second SBE 43 is written as
 `oxygen2`. To align, filter or edit the oxygen, list `oxygen` under `variables`.
+
+Set `convert_netcdf: 'yes'` under `constants` to also write a netCDF file next to each `.cnv`,
+with the same name and the extension `.nc`. This needs `netCDF4`, which the install includes.
 
 ## Finders
 
